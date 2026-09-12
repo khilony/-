@@ -1,0 +1,13 @@
+{
+  "algorithm": "sha256",
+  "files": {
+    "tiktok_env.js": "2c6f52312062773b9905f26e150c2617621197a9bad186d83ee13aa48c90d47e",
+    "test.py": "ce97876d5daf3053ab09c1e1a25987962ed72c3342c4566a78ee168d4562f328",
+    "webmssdk.js": "fd54df305b7e316f185d4c35c91855043760a9e46b7187d09d28990486b27dbb"
+  },
+  "copies": {
+    "tiktok_env.js": "case/js/original/tiktok_env.js",
+    "test.py": "case/requests/test.original.py",
+    "webmssdk.js": "case/js/original/webmssdk.js"
+  }
+}

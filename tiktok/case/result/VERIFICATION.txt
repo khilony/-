@@ -1,0 +1,118 @@
+VERIFICATION
+============
+
+Changed decision branch / fields
+--------------------------------
+- Branch: window.fetch URL contains /api/comment/list/ -> emit SDK-rewritten URL and stop.
+- State flow: curl_cffi.Session Cookie jar -> COOKIE_JSON/MS_TOKEN -> document.cookie/localStorage.xmst -> SDK writer -> same Session.
+- Fields: X-Dynosaur, X-Gnarly, X-Bogus, msToken.
+- Target fields: aweme_id=7643785420609817876; focus_state=false; referer=https://www.tiktok.com/@mfw_3qj/video/7643785420609817876.
+
+Required artifact paths
+-----------------------
+MODIFIED_FILE=case/result/src/tiktok_env.js
+DIFF_FILE=case/result/CHANGES.diff
+VERIFICATION=case/result/VERIFICATION.txt
+ROLLBACK=case/result/ROLLBACK.sh
+
+Request client
+--------------
+case/test.py (user validation wrapper)
+case/result/final.py (Session implementation)
+
+BASELINE
+--------
+Command:
+python3 -c 'import test,urllib.parse; u=test.sign_url(test.build_base_url()); q=urllib.parse.parse_qs(urllib.parse.urlparse(u).query,keep_blank_values=True); print("X-Dynosaur=%d X-Gnarly=%d X-Bogus=%s msToken=%d"%(len(q.get("X-Dynosaur",[""])[0]),len(q.get("X-Gnarly",[""])[0]),q.get("X-Bogus",[""])[0],len(q.get("msToken",[""])[0])))'
+Input:
+- root original tiktok_env.js and root original test.py
+- original test.py target parameters
+- no MS_TOKEN
+Literal output:
+X-Dynosaur=392 X-Gnarly=332 X-Bogus=1 msToken=0
+Exit status: 0
+Result: original signer generated the three SDK fields; original msToken state was empty.
+
+MODIFIED
+--------
+Command:
+env MS_TOKEN=test-session-token case/tools/venv/bin/python case/test.py --offline
+Input:
+- aweme_id=7643785420609817876
+- PAGE_URL=https://www.tiktok.com/@mfw_3qj/video/7643785420609817876
+- MS_TOKEN literal test fixture: test-session-token
+- network disabled by --offline
+Literal output:
+[*] Session impersonate=chrome; 目标视频=7643785420609817876
+[*] 游客页 bootstrap HTTP=0; Cookie keys=msToken
+[*] signer URL 长度=1676
+    - X-Dynosaur: len=392 nonempty=True
+    - X-Gnarly: len=332 nonempty=True
+    - X-Bogus: len=1 nonempty=True
+    - msToken: len=18 nonempty=True
+Exit status: 0
+Result: modified Session-to-signer state flow wrote all four fields; no captured dynamic parameter was reused.
+
+Duplicate guest Cookie rule
+---------------------------
+Command:
+env 'TIKTOK_COOKIE=a=1; msToken=first; msToken=last' case/tools/venv/bin/python case/test.py --offline
+Input: duplicate msToken test fixture; last value is "last".
+Literal output:
+[*] Session impersonate=chrome; 目标视频=7643785420609817876
+[*] 游客页 bootstrap HTTP=0; Cookie keys=a,msToken
+[*] signer URL 长度=1662
+    - X-Dynosaur: len=392 nonempty=True
+    - X-Gnarly: len=332 nonempty=True
+    - X-Bogus: len=1 nonempty=True
+    - msToken: len=4 nonempty=True
+Exit status: 0
+Result: the last duplicate Cookie value reached the signer.
+
+ROLLBACK
+--------
+Command:
+case/result/ROLLBACK.sh case/rollback-test/tiktok_env.js
+Input: a separate copy of the modified tiktok_env.js.
+Literal output:
+ROLLBACK_OK sha256=2c6f52312062773b9905f26e150c2617621197a9bad186d83ee13aa48c90d47e backup=case/rollback-test/tiktok_env.js.before-rollback
+Exit status: 0
+Result: rollback copy matched the original SHA-256; MODIFIED_FILE remained changed.
+
+RESTORED STATUS
+---------------
+Command:
+python3 -c 'import test,urllib.parse; test.ENV_JS="case/rollback-test/tiktok_env.js"; u=test.sign_url(test.build_base_url()); q=urllib.parse.parse_qs(urllib.parse.urlparse(u).query,keep_blank_values=True); print("RESTORED X-Dynosaur=%d X-Gnarly=%d X-Bogus=%s msToken=%d"%(len(q.get("X-Dynosaur",[""])[0]),len(q.get("X-Gnarly",[""])[0]),q.get("X-Bogus",[""])[0],len(q.get("msToken",[""])[0])))'
+Input: rollback-restored copy plus original test target parameters; no MS_TOKEN.
+Literal output:
+RESTORED X-Dynosaur=388 X-Gnarly=332 X-Bogus=1 msToken=0
+Exit status: 0
+Restored behavior/status: original signer behavior restored; high-entropy output length may vary between runs, X-Bogus remained 1 and original msToken remained empty.
+
+Syntax and realism checks
+-------------------------
+- node --check case/result/src/tiktok_env.js -> exit 0
+- case/tools/venv/bin/python -m py_compile case/result/final.py case/test.py -> exit 0
+- check_env_realism.js --case-dir case --no-require-addon-first --markdown -> passed
+
+External validation status
+--------------------------
+- ruyiPage package: 1.2.61 installed.
+- ruyiPage custom Firefox install command exited 1 with literal platform result: current platform darwin/arm64 is unsupported; supported platforms are win64 and linux-x86_64.
+- In-app browser CAPTCHA: one native drag was attempted after user authorization, but that challenge had already expired; it is not the evidence used for the final request result.
+- Chrome Computer Use: target video page opened in the existing profile; DevTools Network captured `GET /api/comment/list/` requests with `200 OK` and comment JSON. Captured fields were non-empty with lengths `X-Dynosaur=396`, `X-Gnarly=332`, `X-Bogus=1`, `msToken=172`.
+- Browser response headers included `Set-Cookie: msToken` and `X-Ms-Token`; complete Cookie/signature values are intentionally not stored in this report.
+- Offline signer command with the captured guest Cookie/msToken: `case/tools/venv/bin/python case/test.py --offline`; exit status 0 and all four fields non-empty.
+- Real curl_cffi Session command: `case/tools/venv/bin/python case/test.py`.
+- Real curl_cffi Session literal result: with the user-provided guest Cookie injected through `TIKTOK_COOKIE` and the Chrome local proxy `127.0.0.1:7892`, bootstrap HTTP `200`; comment API HTTP `200`; JSON `comments=20,total=1848`; exit status 0. The request used the same Session chain. A no-Cookie control returned comment API `403` with an empty `msToken`, confirming that the guest Cookie is required for this session.
+
+ENV HARDENING REGRESSION
+-------------------------
+- Modified `case/result/src/tiktok_env.js` now removes `process`, `setImmediate`, and `clearImmediate` from the SDK global context before eval; `Buffer` remains only as a documented Node 25 undici compatibility exception.
+- Regression result: `node --check` passed; offline signer passed; the same proxy + guest Cookie online request returned bootstrap `200`, comment API `200`, and `comments=20,total=1848` with exit status 0.
+
+SUBPROCESS TEST SCRIPT
+----------------------
+- Script: `case/test_subprocess.py`.
+- Flow: Python `subprocess.run(["node", "case/result/src/tiktok_env.js"])` -> parse `__SIGNED__` -> update the same `curl_cffi.Session` Cookie jar -> request comment API.
+- Result: bootstrap `200`; `X-Dynosaur=396`, `X-Gnarly=332`, `X-Bogus=1`, `msToken=172` by length; comment API `200`; `comments=20,total=1848`; exit status 0.

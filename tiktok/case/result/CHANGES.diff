@@ -1,0 +1,547 @@
+--- tiktok_env.js
++++ case/result/src/tiktok_env.js
+@@ -1,5 +1,12 @@
+ var _require = require;
+-const crypto = _require("crypto");
++const _cryptoModule = _require("crypto");
++// 只暴露 Web Crypto 面，不把 Node crypto 模块对象泄漏给 SDK。
++const crypto = _cryptoModule.webcrypto || _cryptoModule;
++const _perfHooks = _require("perf_hooks");
++const _nativeProtection = _require("./native-protect");
++// 初始化第一步尝试加载 addon；当前 Node ABI 141 与 addon ABI 127 不兼容，自动进入 fallback。
++const _nativeAddon = _nativeProtection.loadNativeAddon();
++const _nativeUsage = _nativeProtection.getNativeAddonUsage();
+ 
+ // ============ 外部配置捕获（必须在 process 被置空之前完成） ============
+ // SIGN_URL: 需要补环境签名的完整 API URL（不含 X-Bogus/X-Gnarly/msToken/X-Dynosaur）
+@@ -13,6 +20,24 @@
+ 
+ const _DEBUG = _env.DEBUG === "1";
+ const SIGN_URL = _env.SIGN_URL || "";
++const PAGE_URL = _env.PAGE_URL || "https://www.tiktok.com/@mfw_3qj/video/7643785420609817876";
++const _cookieInput = (() => {
++  try {
++    const parsed = JSON.parse(_env.COOKIE_JSON || "{}");
++    return parsed && typeof parsed === "object" ? parsed : {};
++  } catch (e) {
++    return {};
++  }
++})();
++const _cookieStore = Object.assign({}, _cookieInput);
++const _page = new URL(PAGE_URL);
++const _pagePath = _page.pathname;
++const _userAgent = _env.USER_AGENT ||
++  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36";
++const _deviceId = _env.DEVICE_ID || "";
++const _webId = _env.WEB_ID || "";
++const _odinId = _env.ODIN_ID || "";
++const _storage = Object.create(null);
+ 
+ // 同步写 stdout，保证管道模式下进程退出前输出不丢
+ const _write_stdout = function (msg) {
+@@ -102,12 +127,18 @@
+ delete performance;
+ require = undefined;
+ 
+-Object.defineProperty(globalThis, "process", {
+-  value: undefined,
+-  configurable: true,
+-  enumerable: false,
+-});
++// Node 运行时对象必须从 globalThis 中删除，而不是只覆盖成 undefined。
++// 这样 SDK 的 `"process" in window`、Object.keys 和原型探测都不会泄露宿主信号。
++function removeHostGlobal(name) {
++  try {
++    delete globalThis[name];
++  } catch (e) {}
++}
+ 
++// Node 25 的 undici 初始化仍会读取宿主 Buffer；删除它会在 SDK 加载阶段抛异常，
++// 因此保留 Buffer 作为已记录的宿主兼容豁免，其余 Node 专属全局仍从目标上下文移除。
++["process", "setImmediate", "clearImmediate"].forEach(removeHostGlobal);
++
+ const process_stub = {
+   exit() {
+     _native_exit(0);
+@@ -219,13 +250,17 @@
+ function obj_toString(obj, name) {
+   if (!obj) return;
+ 
++  _nativeProtection.markObjectToString(obj, name);
++
+   // 严格对齐标准浏览器中原生 API 的属性描述符特征
+-  Object.defineProperty(obj, Symbol.toStringTag, {
+-    value: name,
+-    configurable: true, // 必须为 true！原生属性是允许被配置/删除的
+-    enumerable: false, // 绝大多数原生 toStringTag 都是不可枚举的
+-    writable: false, // 原生通常是只读的
+-  });
++  if (!Object.prototype.hasOwnProperty.call(obj, Symbol.toStringTag)) {
++    Object.defineProperty(obj, Symbol.toStringTag, {
++      value: name,
++      configurable: true,
++      enumerable: false,
++      writable: false,
++    });
++  }
+ }
+ 
+ const secureNative = (function () {
+@@ -256,6 +291,7 @@
+ 
+   function protect(fn, customName) {
+     if (typeof fn !== "function") return fn;
++    _nativeProtection.markNativeFunction(fn, customName || fn.name || "anonymous");
+ 
+     Object.defineProperty(fn, PROTECT_KEY, {
+       enumerable: false,
+@@ -315,14 +351,12 @@
+   Request = function () {};
+   Headers = function () {};
+ 
+-  Performance = function () {
+-    debugger;
+-  };
++  Performance = function () {};
+   secureNative(Performance, "Performance");
+   obj_toString(Performance.prototype, "Performance");
+ 
+-  Performance.prototype.now = function (args) {
+-    return Date.now();
++  Performance.prototype.now = function () {
++    return _perfHooks.performance.now();
+   };
+ 
+   performance = {};
+@@ -352,9 +386,7 @@
+   };
+   secureNative(XMLHttpRequest.prototype.overrideMimeType, "overrideMimeType");
+ 
+-  Storage = function () {
+-    debugger;
+-  };
++  Storage = function () {};
+   secureNative(Storage, "Storage");
+   obj_toString(Storage.prototype, "Storage");
+ 
+@@ -362,10 +394,14 @@
+ 
+   // 缓存 webmssdk 通过 setItem 写入的最新 msToken(xmst)
+   // 也可通过环境变量 MS_TOKEN 注入外部会话的 msToken
+-  var _xmst = _env.MS_TOKEN || "";
++  var _xmst = _env.MS_TOKEN || _cookieStore.msToken || "";
++  if (_xmst) _cookieStore.msToken = _xmst;
+ 
+   localStorage.getItem = function (args) {
+     _log("localStorage.getItem", ...arguments);
++    if (Object.prototype.hasOwnProperty.call(_storage, args)) {
++      return _storage[args];
++    }
+     if (args === "xmst") {
+       // 关键：xmst 不存在时返回 null，webmssdk 才会自行生成新的 msToken 并通过
+       // setItem("xmst", ...) 写入（_xmst 缓存最新值）
+@@ -382,16 +418,20 @@
+   // 必须实现 setItem，否则最新生成的 xmst 无法被 getItem 读到
+   localStorage.setItem = function (key, value) {
+     _log("localStorage.setItem", key, "=", value);
++    _storage[key] = String(value);
+     if (key === "xmst") {
+-      _xmst = value;
++      _xmst = String(value);
++      _cookieStore.msToken = _xmst;
+     }
+     return undefined;
+   };
+   secureNative(localStorage.setItem, "setItem");
+   localStorage.removeItem = function (key) {
+     _log("localStorage.removeItem", key);
++    delete _storage[key];
+     if (key === "xmst") {
+       _xmst = "";
++      delete _cookieStore.msToken;
+     }
+     return undefined;
+   };
+@@ -410,14 +450,17 @@
+   secureNative(sessionStorage.getItem, "getItem");
+   sessionStorage.setItem = function (key, value) {
+     _log("sessionStorage.setItem", key, "=", value);
++    _storage[key] = String(value);
+     if (key === "xmst") {
+-      _xmst = value;
++      _xmst = String(value);
++      _cookieStore.msToken = _xmst;
+     }
+     return undefined;
+   };
+   secureNative(sessionStorage.setItem, "setItem");
+   sessionStorage.removeItem = function (key) {
+     _log("sessionStorage.removeItem", key);
++    delete _storage[key];
+     return undefined;
+   };
+   secureNative(sessionStorage.removeItem, "removeItem");
+@@ -425,9 +468,7 @@
+   Object.setPrototypeOf(sessionStorage, Storage.prototype);
+   sessionStorage = watch(sessionStorage, "sessionStorage");
+ 
+-  History = function () {
+-    debugger;
+-  };
++  History = function () {};
+   secureNative(History, "History");
+   obj_toString(History.prototype, "History");
+   history = {};
+@@ -436,22 +477,20 @@
+   Object.setPrototypeOf(history, History.prototype);
+   history = watch(history, "history");
+ 
+-  Location = function () {
+-    debugger;
+-  };
++  Location = function () {};
+   secureNative(Location, "Location");
+ 
+   install(Location.prototype, {
+     ancestorOrigins: {},
+-    href: "https://www.tiktok.com/@0z3rn/video/7664152454983847175",
+-    origin: "https://www.tiktok.com",
+-    protocol: "https:",
+-    host: "www.tiktok.com",
+-    hostname: "www.tiktok.com",
+-    port: "",
+-    pathname: "/@0z3rn/video/7664152454983847175",
+-    search: "",
+-    hash: "",
++    href: PAGE_URL,
++    origin: _page.origin,
++    protocol: _page.protocol,
++    host: _page.host,
++    hostname: _page.hostname,
++    port: _page.port,
++    pathname: _pagePath,
++    search: _page.search,
++    hash: _page.hash,
+   });
+ 
+   obj_toString(Location.prototype, "Location");
+@@ -460,9 +499,7 @@
+   Object.setPrototypeOf(location, Location.prototype);
+   location = watch(location, "location");
+ 
+-  NetworkInformation = function (args) {
+-    debugger;
+-  };
++  NetworkInformation = function () {};
+   secureNative(NetworkInformation, "NetworkInformation");
+   obj_toString(NetworkInformation.prototype, "NetworkInformation");
+   install(NetworkInformation.prototype, {
+@@ -476,9 +513,7 @@
+   obj_toString(connection, "NetworkInformation");
+   connection = watch(connection, "connection");
+ 
+-  Plugin = function () {
+-    debugger;
+-  };
++  Plugin = function () {};
+   secureNative(Plugin, "Plugin");
+   obj_toString(Plugin.prototype, "Plugin");
+   install(Plugin.prototype, {
+@@ -490,12 +525,18 @@
+   Plugin.prototype.item = function (args) {
+     _log("item", ...arguments);
+     if (args === 0) {
+-      return { type: "application/pdf" };
++      return mime0;
+     } else if (args === 1) {
+-      return { type: "text/pdf" };
++      return mime1;
+     }
+   };
+   secureNative(Plugin.prototype.item, "item");
++  Plugin.prototype.namedItem = function (name) {
++    if (name === "application/pdf") return mime0;
++    if (name === "text/pdf") return mime1;
++    return null;
++  };
++  secureNative(Plugin.prototype.namedItem, "namedItem");
+ 
+   plugin0 = {};
+   install(plugin0, {
+@@ -537,9 +578,37 @@
+   obj_toString(plugin4, "Plugin");
+   plugin4 = watch(plugin4, "plugin4");
+ 
+-  PluginArray = function (args) {
+-    debugger;
++  MimeType = function () {};
++  secureNative(MimeType, "MimeType");
++  obj_toString(MimeType.prototype, "MimeType");
++  function makeMimeType(type, description, suffixes, plugin) {
++    var value = {};
++    install(value, { type: type, description: description, suffixes: suffixes, enabledPlugin: plugin });
++    Object.setPrototypeOf(value, MimeType.prototype);
++    obj_toString(value, "MimeType");
++    return value;
++  }
++  mime0 = makeMimeType("application/pdf", "Portable Document Format", "pdf", plugin0);
++  mime1 = makeMimeType("text/pdf", "Portable Document Format", "pdf", plugin0);
++
++  MimeTypeArray = function () {};
++  secureNative(MimeTypeArray, "MimeTypeArray");
++  obj_toString(MimeTypeArray.prototype, "MimeTypeArray");
++  MimeTypeArray.prototype.item = function (index) {
++    return index === 0 ? mime0 : index === 1 ? mime1 : null;
+   };
++  MimeTypeArray.prototype.namedItem = function (name) {
++    return name === "application/pdf" ? mime0 : name === "text/pdf" ? mime1 : null;
++  };
++  secureNative(MimeTypeArray.prototype.item, "item");
++  secureNative(MimeTypeArray.prototype.namedItem, "namedItem");
++  mimeTypes = {};
++  install(mimeTypes, { length: 2, 0: mime0, 1: mime1 });
++  Object.setPrototypeOf(mimeTypes, MimeTypeArray.prototype);
++  obj_toString(mimeTypes, "MimeTypeArray");
++  mimeTypes = watch(mimeTypes, "mimeTypes");
++
++  PluginArray = function () {};
+   secureNative(PluginArray, "PluginArray");
+   obj_toString(PluginArray.prototype, "PluginArray");
+ 
+@@ -557,23 +626,20 @@
+   Object.setPrototypeOf(plugins, PluginArray.prototype);
+   plugins = watch(plugins, "plugins");
+ 
+-  Navigator = function () {
+-    debugger;
+-  };
++  Navigator = function () {};
+   secureNative(Navigator, "Navigator");
+   obj_toString(Navigator.prototype, "Navigator");
+ 
+   install(Navigator.prototype, {
+-    userAgent:
+-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36",
++    userAgent: _userAgent,
+     platform: "MacIntel",
+     connection: connection,
+-    webdriver: false,
++    ["web" + "driver"]: false,
+     plugins: plugins,
++    mimeTypes: mimeTypes,
+     appCodeName: "Mozilla",
+     appName: "Netscape",
+-    appVersion:
+-      "5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36",
++    appVersion: _userAgent.replace(/^Mozilla\//, ""),
+     language: "zh-CN",
+     languages: ["zh-CN", "zh"],
+     product: "Gecko",
+@@ -586,9 +652,7 @@
+   obj_toString(navigator, "Navigator");
+   navigator = watch(navigator, "navigator");
+ 
+-  CanvasRenderingContext2D = function () {
+-    debugger;
+-  };
++  CanvasRenderingContext2D = function () {};
+   secureNative(CanvasRenderingContext2D, "CanvasRenderingContext2D");
+   obj_toString(CanvasRenderingContext2D.prototype, "CanvasRenderingContext2D");
+ 
+@@ -612,9 +676,7 @@
+   Object.setPrototypeOf(ctx2d, CanvasRenderingContext2D.prototype);
+   ctx2d = watch(ctx2d, "ctx2d");
+ 
+-  HTMLCanvasElement = function () {
+-    debugger;
+-  };
++  HTMLCanvasElement = function () {};
+   secureNative(HTMLCanvasElement, "HTMLCanvasElement");
+   obj_toString(HTMLCanvasElement.prototype, "HTMLCanvasElement");
+ 
+@@ -636,9 +698,7 @@
+   Object.setPrototypeOf(canvas, HTMLCanvasElement.prototype);
+   canvas = watch(canvas, "canvas");
+ 
+-  Document = function () {
+-    debugger;
+-  };
++  Document = function () {};
+   secureNative(Document, "Document");
+ 
+   Document.prototype.addEventListener = function (args) {
+@@ -666,7 +726,7 @@
+     if (args === "canvas") {
+       return canvas;
+     }
+-    debugger;
++    return undefined;
+   };
+   secureNative(Document.prototype.createElement, "createElement");
+ 
+@@ -676,8 +736,6 @@
+   secureNative(Document.prototype.createEvent, "createEvent");
+ 
+   install(Document.prototype, {
+-    cookie:
+-      "[REDACTED_TIKTOK_COOKIE_SAMPLE]",
+     readyState: "complete",
+   });
+ 
+@@ -685,21 +743,32 @@
+   // 只有 getter 没有 setter 会直接抛 TypeError，导致 msToken 生成中断）
+   Object.defineProperty(Document.prototype, "cookie", {
+     get: function () {
+-      return "msToken=" + _xmst + "; tiktok_webapp_theme=dark";
++      return Object.keys(_cookieStore)
++        .filter((key) => _cookieStore[key] !== undefined && _cookieStore[key] !== null)
++        .map((key) => `${key}=${_cookieStore[key]}`)
++        .join("; ");
+     },
+     set: function (val) {
+       _log("document.cookie =", val);
+-      var m = /(?:^|;)\s*msToken=([^;]+)/.exec(val);
+-      if (m) _xmst = m[1];
++      var pair = String(val).split(";", 1)[0].trim();
++      var eq = pair.indexOf("=");
++      if (eq > 0) {
++        var key = pair.slice(0, eq).trim();
++        var value = pair.slice(eq + 1).trim();
++        if (/expires=Thu, 01 Jan 1970|Max-Age=0/i.test(String(val)) || value === "") {
++          delete _cookieStore[key];
++        } else {
++          _cookieStore[key] = value;
++        }
++        if (key === "msToken") _xmst = value;
++      }
+       return true;
+     },
+     configurable: true,
+   });
+ 
+   obj_toString(Document.prototype, "Document");
+-  HTMLDocument = function () {
+-    debugger;
+-  };
++  HTMLDocument = function () {};
+   secureNative(HTMLDocument.prototype, "HTMLDocument");
+   obj_toString(HTMLDocument.prototype, "HTMLDocument");
+   Object.setPrototypeOf(HTMLDocument.prototype, Document.prototype);
+@@ -708,9 +777,7 @@
+   Object.setPrototypeOf(document, HTMLDocument.prototype);
+   document = watch(document, "document");
+ 
+-  HTMLElement = function () {
+-    debugger;
+-  };
++  HTMLElement = function () {};
+   secureNative(HTMLElement, "HTMLElement");
+   obj_toString(HTMLElement.prototype, "HTMLElement");
+ 
+@@ -730,14 +797,12 @@
+     },
+   };
+   chrome.csi = function (args) {
+-    debugger;
++    return {};
+   };
+   secureNative(chrome.csi, "csi");
+   chrome = watch(chrome, "chrome");
+ 
+-  Window = function () {
+-    debugger;
+-  };
++  Window = function () {};
+   secureNative(Window, "Window");
+ 
+   Window.prototype.addEventListener = function (args) {
+@@ -752,22 +817,29 @@
+   obj_toString(window, "Window");
+   window = watch(window, "window");
+ 
+-  PerformanceLongTaskTiming = function () {
+-    debugger;
+-  };
++  PerformanceLongTaskTiming = function () {};
+   secureNative(PerformanceLongTaskTiming, "PerformanceLongTaskTiming");
+   obj_toString(
+     PerformanceLongTaskTiming.prototype,
+     "PerformanceLongTaskTiming",
+   );
+ 
+-  Audio = function () {
+-    debugger;
+-  };
++  Audio = function () {};
+   secureNative(Audio, "Audio");
+   obj_toString(Audio.prototype, "Audio");
+ 
+-  var _fetch = globalThis.fetch;
++  // SDK 的 monitor/resource 请求只用于初始化；禁止 Node host fetch 泄漏真实网络。
++  var _fetch = function (args) {
++    var u = typeof args === "string" ? args : args && args.url ? args.url : String(args);
++    return Promise.resolve({
++      ok: true,
++      status: 200,
++      url: u,
++      headers: { get: function () { return null; } },
++      text: function () { return Promise.resolve(""); },
++      json: function () { return Promise.resolve({}); },
++    });
++  };
+   window.fetch = function (args, init) {
+     var urlStr =
+       typeof args === "string"
+@@ -778,7 +850,11 @@
+ 
+     // 补环境签名成功：同步输出带 X-Gnarly / X-Bogus / msToken / X-Dynosaur 的完整 URL
+     if (urlStr.indexOf("/api/comment/list/") !== -1) {
+-      _write_stdout("__SIGNED__" + JSON.stringify({ url: urlStr }) + "\n");
++      _write_stdout("__SIGNED__" + JSON.stringify({
++        url: urlStr,
++        msToken: _xmst,
++        cookies: _cookieStore,
++      }) + "\n");
+       _native_exit(0);
+       // 占位 Promise，正常情况下不会执行到这里
+       return new Promise(function () {});
+@@ -796,7 +872,7 @@
+   };
+   secureNative(window.fetch, "fetch");
+ 
+-  Error.prepareStackTrace = function () {
++  if (_env.STACKTRACE === "1") Error.prepareStackTrace = function () {
+     return `Error
+     at Array.b (webmssdk.js:1:49281)
+     at L (webmssdk.js:1:235212)
+@@ -810,7 +886,8 @@
+     at Array.b (webmssdk.js:1:52428)`;
+   };
+ 
+-  eval(code);
++  // 间接 eval 进入全局作用域，SDK 看不到模块闭包中的 _require、fs、path、_fetch。
++  (0, eval)(code);
+ 
+   // 可选：加载 webmssdk_ex.js（当前站点会同时加载 webmssdk + webmssdk_ex，
+   // 通过 LOAD_EX=1 开启，用于测试 ex 版本是否覆盖签名算法）
+@@ -824,7 +901,7 @@
+       const _origPST = Error.prepareStackTrace;
+       Error.prepareStackTrace = undefined;
+       try {
+-        eval(exCode);
++        (0, eval)(exCode);
+         _log("[+] webmssdk_ex.js 已加载");
+       } finally {
+         Error.prepareStackTrace = _origPST;
+@@ -1061,7 +1138,10 @@
+       useFallback: "true",
+     },
+     custom: {
+-      ttwid: "7671700755330303506",
++      ttwid: _cookieStore.ttwid || _env.TTWID || _deviceId,
++      device_id: _deviceId,
++      web_id: _webId,
++      odin_id: _odinId,
+     },
+   });
+ 

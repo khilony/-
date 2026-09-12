@@ -1,0 +1,48 @@
+{
+  "pageUrl": "https://www.tiktok.com/@mfw_3qj/video/7643785420609817876",
+  "apiUrl": "https://www.tiktok.com/api/comment/list/",
+  "method": "GET",
+  "guestMode": true,
+  "captchaOrVerifyApi": false,
+  "queryParametersUnderAnalysis": [
+    "X-Dynosaur",
+    "X-Gnarly",
+    "X-Bogus",
+    "msToken"
+  ],
+  "sessionRequirements": {
+    "client": "Python curl_cffi.Session",
+    "impersonate": "chrome",
+    "sameSessionStages": [
+      "page bootstrap",
+      "guest cookie refresh",
+      "signer state injection",
+      "comment API request"
+    ],
+    "destroyAfterRequest": true
+  },
+  "stableQuery": {
+    "aid": "1988",
+    "app_language": "zh-Hans",
+    "app_name": "tiktok_web",
+    "aweme_id": "7643785420609817876",
+    "browser_language": "zh-CN",
+    "browser_name": "Mozilla",
+    "browser_platform": "MacIntel",
+    "channel": "tiktok_web",
+    "count": "20",
+    "cursor": "20",
+    "data_collection_enabled": "true",
+    "device_platform": "web_pc",
+    "focus_state": "false",
+    "from_page": "video",
+    "is_fullscreen": "false",
+    "is_page_visible": "true",
+    "os": "mac",
+    "region": "JP",
+    "tz_name": "Asia/Shanghai",
+    "user_is_login": "false"
+  },
+  "sensitiveValues": "Cookie 和四个动态参数只保留在用户提供的原始会话上下文中，本摘要不落明文。",
+  "observedAnomaly": "成功样本中 Query msToken 与 Cookie msToken 不同，Cookie 头还出现重复 msToken；需由同一 Session 的 writer 证据判定最终覆盖规则。"
+}
