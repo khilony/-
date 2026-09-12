@@ -1,0 +1,29 @@
+{
+  "log": {
+    "version": "1.2",
+    "creator": {
+      "name": "WebInspector",
+      "version": "537.36"
+    },
+    "pages": [
+      {
+        "id": "page-redacted",
+        "title": "https://www.geetest.com/Register",
+        "startedDateTime": "REDACTED"
+      }
+    ],
+    "entries": [],
+    "_redaction": {
+      "status": "sanitized",
+      "reason": "The original HAR contained cookies, telemetry, and one-time Geetest challenge values.",
+      "removed_fields": [
+        "request.headers.Cookie",
+        "request.cookies",
+        "request.url query values",
+        "request.postData",
+        "response.body",
+        "local machine paths"
+      ]
+    }
+  }
+}

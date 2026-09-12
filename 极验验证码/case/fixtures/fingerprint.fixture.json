@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "source": {
+    "mode": "",
+    "pageUrl": "",
+    "userAgent": "",
+    "timezone": "",
+    "locale": "",
+    "capturedAt": ""
+  },
+  "canvas": {
+    "toDataURL": [],
+    "toBlob": [],
+    "measureText": [],
+    "getImageData": []
+  },
+  "webgl": {
+    "getParameter": [],
+    "getSupportedExtensions": null,
+    "getExtension": [],
+    "getShaderPrecisionFormat": [],
+    "readPixels": []
+  },
+  "webgpu": {
+    "requestAdapter": []
+  },
+  "audio": {
+    "startRendering": [],
+    "getChannelData": []
+  },
+  "domGeometry": {
+    "getBoundingClientRect": [],
+    "getClientRects": [],
+    "offset": []
+  }
+}

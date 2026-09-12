@@ -1,0 +1,77 @@
+{
+  "case": "geetest-register-2026-08-10",
+  "source": "HAR exported from Chrome DevTools; long secret-like values are intentionally redacted",
+  "page": "https://www.geetest.com/Register",
+  "capture_window": {
+    "started": "2026-08-10T15:13:27.692Z",
+    "verify_started": "2026-08-10T15:14:24.141Z",
+    "verify_status": 200,
+    "verify_resource_type": "script",
+    "verify_mime_type": "text/javascript"
+  },
+  "config": {
+    "captcha_id": "<CAPTCHA_ID>",
+    "client_type": "web",
+    "language": "zho",
+    "product": "float",
+    "sdk": "gt4.js v4.2.1",
+    "captcha_runtime": "gcaptcha4.js v1.9.6"
+  },
+  "writer": {
+    "method": "GET",
+    "endpoint": "https://gcaptcha4.geetest.com/verify",
+    "query_order": [
+      "callback",
+      "captcha_id",
+      "client_type",
+      "lot_number",
+      "payload",
+      "process_token",
+      "payload_protocol",
+      "pt",
+      "w"
+    ],
+    "callback": "geetest_<TIMESTAMP>",
+    "fields": {
+      "lot_number": {"length": 32, "prefix": "<REDACTED>", "sha256": "redacted"},
+      "payload": {"length": 942, "prefix": "<REDACTED>", "sha256": "redacted"},
+      "process_token": {"length": 64, "prefix": "<REDACTED>", "sha256": "redacted"},
+      "payload_protocol": "1",
+      "pt": "1",
+      "w": {"length": 1216, "prefix": "<REDACTED>", "sha256": "redacted", "charset": "hex"}
+    },
+    "request_headers": {
+      "referer": "https://www.geetest.com/",
+      "sec_fetch_dest": "script",
+      "sec_fetch_mode": "no-cors",
+      "sec_fetch_site": "same-site",
+      "user_agent_family": "Chrome 151 on macOS"
+    }
+  },
+  "builder": {
+    "observed_query_inputs": ["captcha_id", "challenge (not retained in this HAR)", "client_type", "lot_number", "payload", "process_token", "payload_protocol", "pt"],
+    "inferred_runtime_inputs": ["icon answer coordinates/order", "event timing", "device/environment data", "pow_msg/pow_sign when enabled", "optional GeeToken"],
+    "output": "w",
+    "source_function": "$_BBFB",
+    "source_url": "https://static.geetest.com/v4/static/v1.9.6-1db46d/js/gcaptcha4.js"
+  },
+  "result_path": {
+    "verify_response": "HTTP 200; response body was not retained in the HAR",
+    "runtime_success_evidence": [
+      "initiator parent stack contains handleResult",
+      "then success",
+      "then lock_success",
+      "then close/emit",
+      "page runtime emitted sensors event getCode"
+    ],
+    "page_consumer": "Register page calls getValidate() from onSuccess and merges the returned object into its state"
+  },
+  "not_captured": [
+    "load response and initial challenge for this exact run",
+    "verify response body text",
+    "getValidate() return object",
+    "pre-w serialization object",
+    "w generation intermediate bytes",
+    "raw icon click coordinates and event track"
+  ]
+}

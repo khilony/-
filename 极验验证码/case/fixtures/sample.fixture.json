@@ -1,0 +1,70 @@
+{
+  "name": "sample-001",
+  "pageUrl": "",
+  "apiUrl": "https://gcaptcha4.geetest.com/verify",
+  "method": "",
+  "param": "w",
+  "paramLocation": "",
+  "browser": {
+    "userAgent": "",
+    "language": "zh-CN",
+    "timezone": "Asia/Shanghai",
+    "screen": {
+      "width": 1920,
+      "height": 1080
+    }
+  },
+  "request": {
+    "query": {},
+    "headers": {},
+    "body": {},
+    "cookies": {},
+    "localStorage": {},
+    "sessionStorage": {}
+  },
+  "runtime": {
+    "now": null,
+    "performanceNow": null,
+    "randomBytes": []
+  },
+  "fingerprint": {
+    "source": {
+      "mode": "",
+      "pageUrl": "",
+      "userAgent": "",
+      "timezone": "",
+      "locale": "",
+      "capturedAt": ""
+    },
+    "canvas": {
+      "toDataURL": [],
+      "toBlob": [],
+      "measureText": [],
+      "getImageData": []
+    },
+    "webgl": {
+      "getParameter": [],
+      "getSupportedExtensions": null,
+      "getExtension": [],
+      "getShaderPrecisionFormat": [],
+      "readPixels": []
+    },
+    "webgpu": {
+      "requestAdapter": []
+    },
+    "audio": {
+      "startRendering": [],
+      "getChannelData": []
+    },
+    "domGeometry": {
+      "getBoundingClientRect": [],
+      "getClientRects": [],
+      "offset": []
+    }
+  },
+  "entry": "globalThis.__GEETEST_BUILD_W__",
+  "args": [],
+  "expected": {
+    "w": ""
+  }
+}
