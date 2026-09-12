@@ -1,0 +1,41 @@
+# OS and IDE files
+.DS_Store
+.idea/
+.vscode/
+
+# Python artifacts and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# JavaScript dependencies and build output
+node_modules/
+
+# Local configuration and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Runtime output and captured traffic may contain cookies or tokens
+*.log
+log.txt
+log
+log/
+logs/
+*_resp*.json
+*_response*.json
+*_headers*.json
+
+# Known local scripts containing hard-coded session credentials
+t.py
+test.py
+ai_test.py
+
+# Local research snapshots containing captured XHS session cookies
+ai_环境.js
+环境.js
+text.js
+纯算/result/quickstart.js

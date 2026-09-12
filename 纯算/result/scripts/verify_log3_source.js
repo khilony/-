@@ -1,0 +1,11 @@
+"use strict";
+const crypto = require("crypto");
+const pathname = "/api/sns/web/v1/homefeed";
+const body = '{"cursor_score":"1.788085994930005E9","num":35,"refresh_type":3,"note_index":99,"unread_begin_note_id":"","unread_end_note_id":"","unread_note_count":0,"category":"homefeed_recommend","search_key":"","need_num":10,"image_formats":["jpg","webp","avif"],"need_filter_image":false}';
+const src = pathname + body;
+const md = crypto.createHash("md5").update(src, "utf8").digest();
+console.log("len(source):", Buffer.byteLength(src), "(日志 302)");
+console.log("md5(source):", md.toString("hex"));
+console.log("日志 md5(source): f6b4a4daf01671c12b582c0da1a2853b");
+console.log("digest8 = md5[0:8]^0x11:", Buffer.from(md.subarray(0, 8).map((b) => b ^ 0x11)).toString("hex"));
+console.log("日志 digest8:          e7a5b5cbe10760d0");

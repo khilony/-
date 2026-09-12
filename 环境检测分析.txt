@@ -1,0 +1,26 @@
+// ===== 小红书 VM 环境检测点分析 =====
+
+// 总字符串数: 0
+
+
+
+// === 签名核心字符串 ===
+
+
+
+// ===== 环境 Mock 建议 =====
+
+// 根据检测点分析，text.js 需要补充以下 mock：
+
+// 1. WebGL: WebGLRenderingContext.prototype.getParameter / getExtension
+// 2. Canvas: CanvasRenderingContext2D.prototype.measureText / fillText
+// 3. chrome.runtime / chrome.app 相关属性
+// 4. navigator.plugins (真实数组)
+// 5. navigator.userAgentData (brands/mobile/platform)
+// 6. screen.orientation (angle/type)
+// 7. performance.timeOrigin (固定时间戳)
+// 8. localStorage.getItem('kbconf') = JSON array of CSS selectors
+// 9. document.evaluate (XPathResult)
+// 10. MouseEvent.prototype.movementX/movementY
+// 11. HTMLBodyElement.prototype.appendChild
+// 12. navigator.connection (NetworkInformation)

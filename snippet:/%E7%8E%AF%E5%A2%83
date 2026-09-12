@@ -1,0 +1,2377 @@
+
+delete navigator
+delete localStorage
+delete sessionStorage
+delete global
+
+
+setTimeout = function () {
+}
+setInterval = function () {
+}
+
+function watch(obj, name, visited = new WeakSet()) {
+    // 防止循环引用导致无限递归
+    if (obj === null || typeof obj !== 'object' || visited.has(obj)) {
+        return obj;
+    }
+
+    visited.add(obj);
+
+    // 检查原型链访问
+    const checkPrototypeChain = (target, property) => {
+        let current = target;
+        while (current) {
+            if (Object.prototype.hasOwnProperty.call(current, property)) {
+                return false; // 属性直接存在于当前对象上
+            }
+            current = Object.getPrototypeOf(current);
+            if (current && current !== Object.prototype && current !== null) {
+                console.log(`原型链检测:true (对象: ${name}, 属性: ${property})`);
+                return true;
+            }
+        }
+        return false;
+    };
+
+    return new Proxy(obj, {
+        get: function (target, property, receiver) {
+            try {
+                // 排除一些不常见的或可能导致问题的属性
+                if (typeof property === 'symbol' || property === 'constructor' || property === '__proto__') {
+                    return Reflect.get(target, property, receiver);
+                }
+
+                const value = Reflect.get(target, property, receiver);
+
+                // 深度监听嵌套对象
+                if (typeof value === 'object' && value !== null) {
+                    // 为嵌套对象生成一个更具体的名称
+                    const nestedName = `${name}.${String(property)}`;
+                    return watch(value, nestedName, visited);
+                }
+
+                // 打印属性访问信息
+                console.log(`对象 => ${name}, 读取属性: ${String(property)}, 值为: ${typeof value === 'function' ? 'function' : value}, 类型为: ${typeof value}`);
+
+                // 检测原型链访问
+                // 如果属性不在 target 上，但通过原型链访问到，则标记为 true
+                if (!Object.prototype.hasOwnProperty.call(target, property)) {
+                    checkPrototypeChain(target, property);
+                }
+
+                // 检测描述符
+                const descriptor = Object.getOwnPropertyDescriptor(target, property);
+                if (descriptor) {
+                    if (descriptor.get || descriptor.set) {
+                        console.log(`特殊检测: 存在Getter/Setter (对象: ${name}, 属性: ${String(property)})`);
+                    }
+                    if (!descriptor.writable && !descriptor.get) {
+                        console.log(`特殊检测: 只读属性 (对象: ${name}, 属性: ${String(property)})`);
+                    }
+                    if (!descriptor.configurable) {
+                        console.log(`特殊检测: 不可配置属性 (对象: ${name}, 属性: ${String(property)})`);
+                    }
+                }
+            } catch (e) {
+                console.error(`Error in get trap for ${name}.${String(property)}:`, e);
+            }
+            return Reflect.get(target, property, receiver);
+        },
+        set: (target, property, newValue, receiver) => {
+            try {
+                console.log(`对象 => ${name}, 设置属性: ${String(property)}, 值为: ${typeof newValue === 'function' ? 'function' : newValue}, 类型为: ${typeof newValue}`);
+            } catch (e) {
+                console.error(`Error in set trap for ${name}.${String(property)}:`, e);
+            }
+            return Reflect.set(target, property, newValue, receiver);
+        },
+        // 捕获 in 操作符
+        has: function (target, property) {
+            console.log(`对象 => ${name}, in 操作符检测属性: ${String(property)}`);
+            return Reflect.has(target, property);
+        },
+        // 捕获 delete 操作符
+        deleteProperty: function (target, property) {
+            console.log(`对象 => ${name}, 删除属性: ${String(property)}`);
+            return Reflect.deleteProperty(target, property);
+        },
+        // 捕获 Object.keys(), Object.values(), Object.entries() 等操作
+        ownKeys: function (target) {
+            console.log(`对象 => ${name}, 获取自身所有键`);
+            return Reflect.ownKeys(target);
+        },
+        // 捕获 Object.defineProperty()
+        defineProperty: function (target, property, descriptor) {
+            console.log(`对象 => ${name}, 定义属性: ${String(property)}`);
+            return Reflect.defineProperty(target, property, descriptor);
+        },
+        // 捕获 Object.setPrototypeOf()
+        setPrototypeOf: function (target, prototype) {
+            console.log(`特殊检测: setPrototypeOf 被调用 (对象: ${name})`);
+            return Reflect.setPrototypeOf(target, prototype);
+        },
+        // 捕获 Object.getPrototypeOf()
+        getPrototypeOf: function (target) {
+            console.log(`特殊检测: getPrototypeOf 被调用 (对象: ${name})`);
+            return Reflect.getPrototypeOf(target);
+        }
+    });
+}
+
+// function watch(obj, name) {
+//     return new Proxy(obj,{
+//         get:function (target,p,receiver){
+//             console.log(name,p)
+//             return Reflect.get(target,p,receiver)
+//         },
+//         set:function (target,p,receiver){
+//             console.log(name,p)
+//             return Reflect.set(target,p,receiver)
+//         }
+//     })
+// }
+
+function obj_toString(obj, name) {
+    Object.defineProperty(obj, Symbol.toStringTag, {
+        value: name
+    });
+}
+
+const secureNative = (function () {
+    // 1. 私下保存原始的 toString，用于对非保护函数正常输出
+    const originalToString = Function.prototype.toString;
+
+    // 2. 使用 Symbol 隐藏特征，防止被轻易探测
+    const PROTECT_KEY = Symbol('__isNative__');
+
+    // 3. 定义统一的伪造模板
+    const getNativeCode = (name) => `function ${name || ''}() { [native code] }`;
+
+    // 4. 重写原型链上的 toString
+    Function.prototype.toString = function toString() {
+        // 如果当前函数有保护标记，返回伪造的 native code
+        if (this && this[PROTECT_KEY]) {
+            return getNativeCode(this[PROTECT_KEY]);
+        }
+        // 否则返回原始结果
+        return originalToString.call(this);
+    };
+
+    function protect(fn, customName) {
+        if (typeof fn !== 'function') return fn;
+
+        Object.defineProperty(fn, PROTECT_KEY, {
+            enumerable: false,
+            configurable: false,
+            writable: false,
+            value: customName || fn.name || 'anonymous'
+        });
+
+        return fn;
+    }
+
+    // 5. 【关键点】立即保护 toString 自己，实现递归保护
+    protect(Function.prototype.toString, 'toString');
+
+    // 6. 同时也保护这个工具函数本身
+    return protect(protect, 'secureNative');
+})();
+
+// var meta_content = `占位符1`;
+window = globalThis
+window.top = window
+window.self = window
+Window = function () {
+};
+secureNative(Window, "Window")
+
+Navigator = function () {
+};
+secureNative(Navigator, "Navigator")
+Object.assign(Navigator.prototype, {
+    "appCodeName": "Mozilla",
+    "appName": "Netscape",
+    "appVersion": "5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+    "bluetooth": {},
+    "clipboard": {
+        "onclipboardchange": null
+    },
+    "connection": {
+        "onchange": null,
+        "effectiveType": "4g",
+        "rtt": 250,
+        "downlink": 10,
+        "saveData": false
+    },
+    "cookieEnabled": true,
+    "credentials": {},
+    "deprecatedRunAdAuctionEnforcesKAnonymity": false,
+    "deviceMemory": 16,
+    "devicePosture": {
+        "type": "continuous",
+        "onchange": null
+    },
+    "doNotTrack": null,
+    "geolocation": {},
+    "gpu": {
+        "wgslLanguageFeatures": {}
+    },
+    "hardwareConcurrency": 8,
+    "hid": {
+        "onconnect": null,
+        "ondisconnect": null
+    },
+    "ink": {},
+    "keyboard": {},
+    "language": "zh-CN",
+    "languages": [
+        "zh-CN"
+    ],
+    "locks": {},
+    "login": {},
+    "managed": {
+        "onmanagedconfigurationchange": null
+    },
+    "maxTouchPoints": 0,
+    "mediaCapabilities": {},
+    "mediaDevices": {
+        "ondevicechange": null
+    },
+    "mediaSession": {
+        "metadata": null,
+        "playbackState": "none"
+    },
+    "mimeTypes": [
+        "application/pdf",
+        "text/pdf"
+    ],
+    "onLine": true,
+    "pdfViewerEnabled": true,
+    "permissions": {},
+    "platform": "MacIntel",
+    "plugins": [
+        "PDF Viewer",
+        "Chrome PDF Viewer",
+        "Chromium PDF Viewer",
+        "Microsoft Edge PDF Viewer",
+        "WebKit built-in PDF"
+    ],
+    "presentation": {
+        "defaultRequest": null,
+        "receiver": null
+    },
+    "product": "Gecko",
+    "productSub": "20030107",
+    "protectedAudience": {},
+    "scheduling": {},
+    "serial": {
+        "onconnect": null,
+        "ondisconnect": null
+    },
+    "serviceWorker": {
+        "controller": null,
+        "oncontrollerchange": null,
+        "onmessage": null,
+        "onmessageerror": null
+    },
+    "storage": {},
+    "storageBuckets": {},
+    "usb": {
+        "onconnect": null,
+        "ondisconnect": null
+    },
+    "userActivation": {
+        "hasBeenActive": false,
+        "isActive": false
+    },
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36",
+    "userAgentData": {
+        "brands": [],
+        "mobile": false,
+        "platform": "macOS"
+    },
+    "vendor": "Google Inc.",
+    "vendorSub": "",
+    "virtualKeyboard": {
+        "overlaysContent": false,
+        "ongeometrychange": null
+    },
+    "wakeLock": {},
+    "webdriver": false,
+    "webkitPersistentStorage": {},
+    "webkitTemporaryStorage": {},
+    "windowControlsOverlay": {
+        "visible": false,
+        "ongeometrychange": null
+    },
+    "xr": {
+        "ondevicechange": null
+    }
+})
+clientInformation = new Navigator()
+clientInformation = watch(clientInformation, "window.clientInformation")
+obj_toString(clientInformation, "Navigator")
+
+IDBOpenDBRequest = function () {
+};
+secureNative(IDBOpenDBRequest, "IDBOpenDBRequest")
+EkcP = new IDBOpenDBRequest()
+EkcP = watch(EkcP, "window.indexedDB.open('EkcP')")
+obj_toString(EkcP, "IDBOpenDBRequest")
+
+IDBFactory = function () {
+};
+secureNative(IDBFactory, "IDBFactory")
+Object.defineProperty(IDBFactory.prototype, "open", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function open(args) {
+        console.log("window.indexedDB.open('" + args + "')")
+        if (args === "EkcP") {
+            return EkcP
+        }
+    }
+})
+indexedDB = new IDBFactory()
+indexedDB = watch(indexedDB, "window.indexedDB")
+obj_toString(indexedDB, "IDBFactory")
+
+Object.assign(Window.prototype, {
+    innerHeight: 283,
+    innerWidth: 1710,
+    outerHeight: 982,
+    outerWidth: 982,
+    $NWE5NzRkYjhmYzM4: undefined,
+    callSelenium: undefined,
+    orientation: undefined,
+    addLink: undefined,
+    badboy: undefined,
+    Call: undefined,
+    cefSharp: undefined,
+    katalonSendMessage: undefined,
+    MSPointerEvent: undefined,
+    getFrameLocation: undefined,
+    safari: undefined,
+    oldAlert: undefined,
+    Entity: undefined,
+    shenjian: undefined,
+    TEMPORARY: 0,
+    mozRequestAnimationFrame: undefined,
+    mozIndexedDB: undefined,
+    spi_hooked: undefined,
+    execScript: undefined,
+    appScanKeyUp: undefined,
+    appScanKeyDown: undefined,
+    appScanOnReadyStateChangeReplacement: undefined,
+    appScanClick: undefined,
+    hp_identifier: undefined,
+    __ns: undefined,
+    netsparker: undefined,
+    eoWebBrowser: undefined,
+    __nsAppendText: undefined,
+    callPhantom: undefined,
+    ActiveXObject: undefined,
+    dolphinmeta: undefined,
+    FaveIconJavaInterface: undefined,
+    dolphininfo: undefined,
+    MSBlobBuilder: undefined,
+    qbbookshelf: undefined,
+    xwalk: undefined,
+    dolphin: undefined,
+    bd_searchbox_interface: undefined,
+    jesion: undefined,
+    appScanFocusOut: undefined,
+    qihoo: undefined,
+    _phantom: undefined,
+    appScanSetPageLoaded: undefined,
+    globalStorage: undefined,
+    msCrypto: undefined,
+    CollectGarbage: undefined,
+    mozAnimationStartTime: undefined,
+    clientInformation: clientInformation,
+    indexedDB: indexedDB,
+    name: '&$_YWTU=SCF6ohVhGNOeaUoIvidHp06PFk24tc1K5ypmF4DhHlG&$_YVTX=Wq&vdFm=',
+    chrome: {
+        "app": {
+            "isInstalled": false,
+            "InstallState": {
+                "DISABLED": "disabled",
+                "INSTALLED": "installed",
+                "NOT_INSTALLED": "not_installed"
+            },
+            "RunningState": {
+                "CANNOT_RUN": "cannot_run",
+                "READY_TO_RUN": "ready_to_run",
+                "RUNNING": "running"
+            }
+        }
+    },
+})
+
+Object.defineProperty(Window.prototype, "addEventListener", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function addEventListener(args) {
+        console.log("window.addEventListener('" + args + "')")
+    }
+})
+Object.defineProperty(Window.prototype, "DOMParser", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function DOMParser(args) {
+        console.log("window.DOMParser('" + args + "')")
+    }
+})
+Object.defineProperty(Window.prototype, "open", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function open(args) {
+        console.log("window.open('" + args + "')")
+    }
+})
+Object.defineProperty(Window.prototype, "parseFloat", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function parseFloat(args) {
+        console.log("window.parseFloat('" + args + "')")
+    }
+})
+Object.defineProperty(Window.prototype, "webkitRequestFileSystem", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function webkitRequestFileSystem(args) {
+        console.log("window.webkitRequestFileSystem('" + arguments + "')")
+    }
+})
+
+Object.setPrototypeOf(window, Window.prototype)
+window = watch(window, "window")
+obj_toString(window, "Window")
+
+var res
+XMLHttpRequest = function (){};secureNative(XMLHttpRequest,"XMLHttpRequest")
+XMLHttpRequest = watch(XMLHttpRequest,"XMLHttpRequest")
+
+
+HTMLCollection = function () {
+};
+secureNative(HTMLCollection, "HTMLCollection")
+i = new HTMLCollection()
+i = watch(i, "document.createElement('div').getElementsByTagName('i')")
+obj_toString(i, "HTMLCollection")
+
+HTMLDivElement = function () {
+};
+secureNative(HTMLDivElement, "HTMLDivElement")
+Object.assign(HTMLDivElement.prototype, {
+    style: {
+        "accentColor": "",
+        "additiveSymbols": "",
+        "alignContent": "",
+        "alignItems": "",
+        "alignSelf": "",
+        "alignmentBaseline": "",
+        "all": "",
+        "anchorName": "",
+        "anchorScope": "",
+        "animation": "",
+        "animationComposition": "",
+        "animationDelay": "",
+        "animationDirection": "",
+        "animationDuration": "",
+        "animationFillMode": "",
+        "animationIterationCount": "",
+        "animationName": "",
+        "animationPlayState": "",
+        "animationRange": "",
+        "animationRangeEnd": "",
+        "animationRangeStart": "",
+        "animationTimeline": "",
+        "animationTimingFunction": "",
+        "animationTrigger": "",
+        "appRegion": "",
+        "appearance": "",
+        "ascentOverride": "",
+        "aspectRatio": "",
+        "backdropFilter": "",
+        "backfaceVisibility": "",
+        "background": "",
+        "backgroundAttachment": "",
+        "backgroundBlendMode": "",
+        "backgroundClip": "",
+        "backgroundColor": "",
+        "backgroundImage": "",
+        "backgroundOrigin": "",
+        "backgroundPosition": "",
+        "backgroundPositionX": "",
+        "backgroundPositionY": "",
+        "backgroundRepeat": "",
+        "backgroundSize": "",
+        "basePalette": "",
+        "baselineShift": "",
+        "baselineSource": "",
+        "blockSize": "",
+        "border": "",
+        "borderBlock": "",
+        "borderBlockColor": "",
+        "borderBlockEnd": "",
+        "borderBlockEndColor": "",
+        "borderBlockEndStyle": "",
+        "borderBlockEndWidth": "",
+        "borderBlockStart": "",
+        "borderBlockStartColor": "",
+        "borderBlockStartStyle": "",
+        "borderBlockStartWidth": "",
+        "borderBlockStyle": "",
+        "borderBlockWidth": "",
+        "borderBottom": "",
+        "borderBottomColor": "",
+        "borderBottomLeftRadius": "",
+        "borderBottomRightRadius": "",
+        "borderBottomStyle": "",
+        "borderBottomWidth": "",
+        "borderCollapse": "",
+        "borderColor": "",
+        "borderEndEndRadius": "",
+        "borderEndStartRadius": "",
+        "borderImage": "",
+        "borderImageOutset": "",
+        "borderImageRepeat": "",
+        "borderImageSlice": "",
+        "borderImageSource": "",
+        "borderImageWidth": "",
+        "borderInline": "",
+        "borderInlineColor": "",
+        "borderInlineEnd": "",
+        "borderInlineEndColor": "",
+        "borderInlineEndStyle": "",
+        "borderInlineEndWidth": "",
+        "borderInlineStart": "",
+        "borderInlineStartColor": "",
+        "borderInlineStartStyle": "",
+        "borderInlineStartWidth": "",
+        "borderInlineStyle": "",
+        "borderInlineWidth": "",
+        "borderLeft": "",
+        "borderLeftColor": "",
+        "borderLeftStyle": "",
+        "borderLeftWidth": "",
+        "borderRadius": "",
+        "borderRight": "",
+        "borderRightColor": "",
+        "borderRightStyle": "",
+        "borderRightWidth": "",
+        "borderShape": "",
+        "borderSpacing": "",
+        "borderStartEndRadius": "",
+        "borderStartStartRadius": "",
+        "borderStyle": "",
+        "borderTop": "",
+        "borderTopColor": "",
+        "borderTopLeftRadius": "",
+        "borderTopRightRadius": "",
+        "borderTopStyle": "",
+        "borderTopWidth": "",
+        "borderWidth": "",
+        "bottom": "",
+        "boxDecorationBreak": "",
+        "boxShadow": "",
+        "boxSizing": "",
+        "breakAfter": "",
+        "breakBefore": "",
+        "breakInside": "",
+        "bufferedRendering": "",
+        "captionSide": "",
+        "caretAnimation": "",
+        "caretColor": "",
+        "caretShape": "",
+        "clear": "",
+        "clip": "",
+        "clipPath": "",
+        "clipRule": "",
+        "color": "",
+        "colorInterpolation": "",
+        "colorInterpolationFilters": "",
+        "colorRendering": "",
+        "colorScheme": "",
+        "columnCount": "",
+        "columnFill": "",
+        "columnGap": "",
+        "columnHeight": "",
+        "columnRule": "",
+        "columnRuleColor": "",
+        "columnRuleStyle": "",
+        "columnRuleWidth": "",
+        "columnSpan": "",
+        "columnWidth": "",
+        "columnWrap": "",
+        "columns": "",
+        "contain": "",
+        "containIntrinsicBlockSize": "",
+        "containIntrinsicHeight": "",
+        "containIntrinsicInlineSize": "",
+        "containIntrinsicSize": "",
+        "containIntrinsicWidth": "",
+        "container": "",
+        "containerName": "",
+        "containerType": "",
+        "content": "",
+        "contentVisibility": "",
+        "cornerBlockEndShape": "",
+        "cornerBlockStartShape": "",
+        "cornerBottomLeftShape": "",
+        "cornerBottomRightShape": "",
+        "cornerBottomShape": "",
+        "cornerEndEndShape": "",
+        "cornerEndStartShape": "",
+        "cornerInlineEndShape": "",
+        "cornerInlineStartShape": "",
+        "cornerLeftShape": "",
+        "cornerRightShape": "",
+        "cornerShape": "",
+        "cornerStartEndShape": "",
+        "cornerStartStartShape": "",
+        "cornerTopLeftShape": "",
+        "cornerTopRightShape": "",
+        "cornerTopShape": "",
+        "counterIncrement": "",
+        "counterReset": "",
+        "counterSet": "",
+        "cursor": "",
+        "cx": "",
+        "cy": "",
+        "d": "",
+        "descentOverride": "",
+        "direction": "",
+        "display": "",
+        "dominantBaseline": "",
+        "dynamicRangeLimit": "",
+        "emptyCells": "",
+        "fallback": "",
+        "fieldSizing": "",
+        "fill": "",
+        "fillOpacity": "",
+        "fillRule": "",
+        "filter": "",
+        "flex": "",
+        "flexBasis": "",
+        "flexDirection": "",
+        "flexFlow": "",
+        "flexGrow": "",
+        "flexShrink": "",
+        "flexWrap": "",
+        "float": "",
+        "floodColor": "",
+        "floodOpacity": "",
+        "font": "",
+        "fontDisplay": "",
+        "fontFamily": "",
+        "fontFeatureSettings": "",
+        "fontKerning": "",
+        "fontLanguageOverride": "",
+        "fontOpticalSizing": "",
+        "fontPalette": "",
+        "fontSize": "",
+        "fontSizeAdjust": "",
+        "fontStretch": "",
+        "fontStyle": "",
+        "fontSynthesis": "",
+        "fontSynthesisSmallCaps": "",
+        "fontSynthesisStyle": "",
+        "fontSynthesisWeight": "",
+        "fontVariant": "",
+        "fontVariantAlternates": "",
+        "fontVariantCaps": "",
+        "fontVariantEastAsian": "",
+        "fontVariantEmoji": "",
+        "fontVariantLigatures": "",
+        "fontVariantNumeric": "",
+        "fontVariantPosition": "",
+        "fontVariationSettings": "",
+        "fontWeight": "",
+        "forcedColorAdjust": "",
+        "gap": "",
+        "grid": "",
+        "gridArea": "",
+        "gridAutoColumns": "",
+        "gridAutoFlow": "",
+        "gridAutoRows": "",
+        "gridColumn": "",
+        "gridColumnEnd": "",
+        "gridColumnGap": "",
+        "gridColumnStart": "",
+        "gridGap": "",
+        "gridRow": "",
+        "gridRowEnd": "",
+        "gridRowGap": "",
+        "gridRowStart": "",
+        "gridTemplate": "",
+        "gridTemplateAreas": "",
+        "gridTemplateColumns": "",
+        "gridTemplateRows": "",
+        "height": "",
+        "hyphenateCharacter": "",
+        "hyphenateLimitChars": "",
+        "hyphens": "",
+        "imageOrientation": "",
+        "imageRendering": "",
+        "inherits": "",
+        "initialLetter": "",
+        "initialValue": "",
+        "inlineSize": "",
+        "inset": "",
+        "insetBlock": "",
+        "insetBlockEnd": "",
+        "insetBlockStart": "",
+        "insetInline": "",
+        "insetInlineEnd": "",
+        "insetInlineStart": "",
+        "interactivity": "",
+        "interestDelay": "",
+        "interestDelayEnd": "",
+        "interestDelayStart": "",
+        "interpolateSize": "",
+        "isolation": "",
+        "justifyContent": "",
+        "justifyItems": "",
+        "justifySelf": "",
+        "left": "",
+        "letterSpacing": "",
+        "lightingColor": "",
+        "lineBreak": "",
+        "lineGapOverride": "",
+        "lineHeight": "",
+        "listStyle": "",
+        "listStyleImage": "",
+        "listStylePosition": "",
+        "listStyleType": "",
+        "margin": "",
+        "marginBlock": "",
+        "marginBlockEnd": "",
+        "marginBlockStart": "",
+        "marginBottom": "",
+        "marginInline": "",
+        "marginInlineEnd": "",
+        "marginInlineStart": "",
+        "marginLeft": "",
+        "marginRight": "",
+        "marginTop": "",
+        "marker": "",
+        "markerEnd": "",
+        "markerMid": "",
+        "markerStart": "",
+        "mask": "",
+        "maskClip": "",
+        "maskComposite": "",
+        "maskImage": "",
+        "maskMode": "",
+        "maskOrigin": "",
+        "maskPosition": "",
+        "maskRepeat": "",
+        "maskSize": "",
+        "maskType": "",
+        "mathDepth": "",
+        "mathShift": "",
+        "mathStyle": "",
+        "maxBlockSize": "",
+        "maxHeight": "",
+        "maxInlineSize": "",
+        "maxWidth": "",
+        "minBlockSize": "",
+        "minHeight": "",
+        "minInlineSize": "",
+        "minWidth": "",
+        "mixBlendMode": "",
+        "navigation": "",
+        "negative": "",
+        "objectFit": "",
+        "objectPosition": "",
+        "objectViewBox": "",
+        "offset": "",
+        "offsetAnchor": "",
+        "offsetDistance": "",
+        "offsetPath": "",
+        "offsetPosition": "",
+        "offsetRotate": "",
+        "opacity": "",
+        "order": "",
+        "orphans": "",
+        "outline": "",
+        "outlineColor": "",
+        "outlineOffset": "",
+        "outlineStyle": "",
+        "outlineWidth": "",
+        "overflow": "",
+        "overflowAnchor": "",
+        "overflowBlock": "",
+        "overflowClipMargin": "",
+        "overflowInline": "",
+        "overflowWrap": "",
+        "overflowX": "",
+        "overflowY": "",
+        "overlay": "",
+        "overrideColors": "",
+        "overscrollBehavior": "",
+        "overscrollBehaviorBlock": "",
+        "overscrollBehaviorInline": "",
+        "overscrollBehaviorX": "",
+        "overscrollBehaviorY": "",
+        "pad": "",
+        "padding": "",
+        "paddingBlock": "",
+        "paddingBlockEnd": "",
+        "paddingBlockStart": "",
+        "paddingBottom": "",
+        "paddingInline": "",
+        "paddingInlineEnd": "",
+        "paddingInlineStart": "",
+        "paddingLeft": "",
+        "paddingRight": "",
+        "paddingTop": "",
+        "page": "",
+        "pageBreakAfter": "",
+        "pageBreakBefore": "",
+        "pageBreakInside": "",
+        "pageOrientation": "",
+        "paintOrder": "",
+        "perspective": "",
+        "perspectiveOrigin": "",
+        "placeContent": "",
+        "placeItems": "",
+        "placeSelf": "",
+        "pointerEvents": "",
+        "position": "",
+        "positionAnchor": "",
+        "positionArea": "",
+        "positionTry": "",
+        "positionTryFallbacks": "",
+        "positionTryOrder": "",
+        "positionVisibility": "",
+        "prefix": "",
+        "printColorAdjust": "",
+        "quotes": "",
+        "r": "",
+        "range": "",
+        "readingFlow": "",
+        "readingOrder": "",
+        "resize": "",
+        "result": "",
+        "right": "",
+        "rotate": "",
+        "rowGap": "",
+        "rubyAlign": "",
+        "rubyPosition": "",
+        "rx": "",
+        "ry": "",
+        "scale": "",
+        "scrollBehavior": "",
+        "scrollInitialTarget": "",
+        "scrollMargin": "",
+        "scrollMarginBlock": "",
+        "scrollMarginBlockEnd": "",
+        "scrollMarginBlockStart": "",
+        "scrollMarginBottom": "",
+        "scrollMarginInline": "",
+        "scrollMarginInlineEnd": "",
+        "scrollMarginInlineStart": "",
+        "scrollMarginLeft": "",
+        "scrollMarginRight": "",
+        "scrollMarginTop": "",
+        "scrollMarkerGroup": "",
+        "scrollPadding": "",
+        "scrollPaddingBlock": "",
+        "scrollPaddingBlockEnd": "",
+        "scrollPaddingBlockStart": "",
+        "scrollPaddingBottom": "",
+        "scrollPaddingInline": "",
+        "scrollPaddingInlineEnd": "",
+        "scrollPaddingInlineStart": "",
+        "scrollPaddingLeft": "",
+        "scrollPaddingRight": "",
+        "scrollPaddingTop": "",
+        "scrollSnapAlign": "",
+        "scrollSnapStop": "",
+        "scrollSnapType": "",
+        "scrollTargetGroup": "",
+        "scrollTimeline": "",
+        "scrollTimelineAxis": "",
+        "scrollTimelineName": "",
+        "scrollbarColor": "",
+        "scrollbarGutter": "",
+        "scrollbarWidth": "",
+        "shapeImageThreshold": "",
+        "shapeMargin": "",
+        "shapeOutside": "",
+        "shapeRendering": "",
+        "size": "",
+        "sizeAdjust": "",
+        "speak": "",
+        "speakAs": "",
+        "src": "",
+        "stopColor": "",
+        "stopOpacity": "",
+        "stroke": "",
+        "strokeDasharray": "",
+        "strokeDashoffset": "",
+        "strokeLinecap": "",
+        "strokeLinejoin": "",
+        "strokeMiterlimit": "",
+        "strokeOpacity": "",
+        "strokeWidth": "",
+        "suffix": "",
+        "symbols": "",
+        "syntax": "",
+        "system": "",
+        "tabSize": "",
+        "tableLayout": "",
+        "textAlign": "",
+        "textAlignLast": "",
+        "textAnchor": "",
+        "textAutospace": "",
+        "textBox": "",
+        "textBoxEdge": "",
+        "textBoxTrim": "",
+        "textCombineUpright": "",
+        "textDecoration": "",
+        "textDecorationColor": "",
+        "textDecorationLine": "",
+        "textDecorationSkipInk": "",
+        "textDecorationStyle": "",
+        "textDecorationThickness": "",
+        "textEmphasis": "",
+        "textEmphasisColor": "",
+        "textEmphasisPosition": "",
+        "textEmphasisStyle": "",
+        "textIndent": "",
+        "textJustify": "",
+        "textOrientation": "",
+        "textOverflow": "",
+        "textRendering": "",
+        "textShadow": "",
+        "textSizeAdjust": "",
+        "textSpacingTrim": "",
+        "textTransform": "",
+        "textUnderlineOffset": "",
+        "textUnderlinePosition": "",
+        "textWrap": "",
+        "textWrapMode": "",
+        "textWrapStyle": "",
+        "timelineScope": "",
+        "timelineTrigger": "",
+        "timelineTriggerActivationRange": "",
+        "timelineTriggerActivationRangeEnd": "",
+        "timelineTriggerActivationRangeStart": "",
+        "timelineTriggerActiveRange": "",
+        "timelineTriggerActiveRangeEnd": "",
+        "timelineTriggerActiveRangeStart": "",
+        "timelineTriggerName": "",
+        "timelineTriggerSource": "",
+        "top": "",
+        "touchAction": "",
+        "transform": "",
+        "transformBox": "",
+        "transformOrigin": "",
+        "transformStyle": "",
+        "transition": "",
+        "transitionBehavior": "",
+        "transitionDelay": "",
+        "transitionDuration": "",
+        "transitionProperty": "",
+        "transitionTimingFunction": "",
+        "translate": "",
+        "triggerScope": "",
+        "types": "",
+        "unicodeBidi": "",
+        "unicodeRange": "",
+        "userSelect": "",
+        "vectorEffect": "",
+        "verticalAlign": "",
+        "viewTimeline": "",
+        "viewTimelineAxis": "",
+        "viewTimelineInset": "",
+        "viewTimelineName": "",
+        "viewTransitionClass": "",
+        "viewTransitionGroup": "",
+        "viewTransitionName": "",
+        "viewTransitionScope": "",
+        "visibility": "",
+        "webkitAlignContent": "",
+        "webkitAlignItems": "",
+        "webkitAlignSelf": "",
+        "webkitAnimation": "",
+        "webkitAnimationDelay": "",
+        "webkitAnimationDirection": "",
+        "webkitAnimationDuration": "",
+        "webkitAnimationFillMode": "",
+        "webkitAnimationIterationCount": "",
+        "webkitAnimationName": "",
+        "webkitAnimationPlayState": "",
+        "webkitAnimationTimingFunction": "",
+        "webkitAppRegion": "",
+        "webkitAppearance": "",
+        "webkitBackfaceVisibility": "",
+        "webkitBackgroundClip": "",
+        "webkitBackgroundOrigin": "",
+        "webkitBackgroundSize": "",
+        "webkitBorderAfter": "",
+        "webkitBorderAfterColor": "",
+        "webkitBorderAfterStyle": "",
+        "webkitBorderAfterWidth": "",
+        "webkitBorderBefore": "",
+        "webkitBorderBeforeColor": "",
+        "webkitBorderBeforeStyle": "",
+        "webkitBorderBeforeWidth": "",
+        "webkitBorderBottomLeftRadius": "",
+        "webkitBorderBottomRightRadius": "",
+        "webkitBorderEnd": "",
+        "webkitBorderEndColor": "",
+        "webkitBorderEndStyle": "",
+        "webkitBorderEndWidth": "",
+        "webkitBorderHorizontalSpacing": "",
+        "webkitBorderImage": "",
+        "webkitBorderRadius": "",
+        "webkitBorderStart": "",
+        "webkitBorderStartColor": "",
+        "webkitBorderStartStyle": "",
+        "webkitBorderStartWidth": "",
+        "webkitBorderTopLeftRadius": "",
+        "webkitBorderTopRightRadius": "",
+        "webkitBorderVerticalSpacing": "",
+        "webkitBoxAlign": "",
+        "webkitBoxDecorationBreak": "",
+        "webkitBoxDirection": "",
+        "webkitBoxFlex": "",
+        "webkitBoxOrdinalGroup": "",
+        "webkitBoxOrient": "",
+        "webkitBoxPack": "",
+        "webkitBoxReflect": "",
+        "webkitBoxShadow": "",
+        "webkitBoxSizing": "",
+        "webkitClipPath": "",
+        "webkitColumnBreakAfter": "",
+        "webkitColumnBreakBefore": "",
+        "webkitColumnBreakInside": "",
+        "webkitColumnCount": "",
+        "webkitColumnGap": "",
+        "webkitColumnRule": "",
+        "webkitColumnRuleColor": "",
+        "webkitColumnRuleStyle": "",
+        "webkitColumnRuleWidth": "",
+        "webkitColumnSpan": "",
+        "webkitColumnWidth": "",
+        "webkitColumns": "",
+        "webkitFilter": "",
+        "webkitFlex": "",
+        "webkitFlexBasis": "",
+        "webkitFlexDirection": "",
+        "webkitFlexFlow": "",
+        "webkitFlexGrow": "",
+        "webkitFlexShrink": "",
+        "webkitFlexWrap": "",
+        "webkitFontFeatureSettings": "",
+        "webkitFontSmoothing": "",
+        "webkitHyphenateCharacter": "",
+        "webkitJustifyContent": "",
+        "webkitLineBreak": "",
+        "webkitLineClamp": "",
+        "webkitLocale": "",
+        "webkitLogicalHeight": "",
+        "webkitLogicalWidth": "",
+        "webkitMarginAfter": "",
+        "webkitMarginBefore": "",
+        "webkitMarginEnd": "",
+        "webkitMarginStart": "",
+        "webkitMask": "",
+        "webkitMaskBoxImage": "",
+        "webkitMaskBoxImageOutset": "",
+        "webkitMaskBoxImageRepeat": "",
+        "webkitMaskBoxImageSlice": "",
+        "webkitMaskBoxImageSource": "",
+        "webkitMaskBoxImageWidth": "",
+        "webkitMaskClip": "",
+        "webkitMaskComposite": "",
+        "webkitMaskImage": "",
+        "webkitMaskOrigin": "",
+        "webkitMaskPosition": "",
+        "webkitMaskPositionX": "",
+        "webkitMaskPositionY": "",
+        "webkitMaskRepeat": "",
+        "webkitMaskSize": "",
+        "webkitMaxLogicalHeight": "",
+        "webkitMaxLogicalWidth": "",
+        "webkitMinLogicalHeight": "",
+        "webkitMinLogicalWidth": "",
+        "webkitOpacity": "",
+        "webkitOrder": "",
+        "webkitPaddingAfter": "",
+        "webkitPaddingBefore": "",
+        "webkitPaddingEnd": "",
+        "webkitPaddingStart": "",
+        "webkitPerspective": "",
+        "webkitPerspectiveOrigin": "",
+        "webkitPerspectiveOriginX": "",
+        "webkitPerspectiveOriginY": "",
+        "webkitPrintColorAdjust": "",
+        "webkitRtlOrdering": "",
+        "webkitRubyPosition": "",
+        "webkitShapeImageThreshold": "",
+        "webkitShapeMargin": "",
+        "webkitShapeOutside": "",
+        "webkitTapHighlightColor": "",
+        "webkitTextCombine": "",
+        "webkitTextDecorationsInEffect": "",
+        "webkitTextEmphasis": "",
+        "webkitTextEmphasisColor": "",
+        "webkitTextEmphasisPosition": "",
+        "webkitTextEmphasisStyle": "",
+        "webkitTextFillColor": "",
+        "webkitTextOrientation": "",
+        "webkitTextSecurity": "",
+        "webkitTextSizeAdjust": "",
+        "webkitTextStroke": "",
+        "webkitTextStrokeColor": "",
+        "webkitTextStrokeWidth": "",
+        "webkitTransform": "",
+        "webkitTransformOrigin": "",
+        "webkitTransformOriginX": "",
+        "webkitTransformOriginY": "",
+        "webkitTransformOriginZ": "",
+        "webkitTransformStyle": "",
+        "webkitTransition": "",
+        "webkitTransitionDelay": "",
+        "webkitTransitionDuration": "",
+        "webkitTransitionProperty": "",
+        "webkitTransitionTimingFunction": "",
+        "webkitUserDrag": "",
+        "webkitUserModify": "",
+        "webkitUserSelect": "",
+        "webkitWritingMode": "",
+        "whiteSpace": "",
+        "whiteSpaceCollapse": "",
+        "widows": "",
+        "width": "",
+        "willChange": "",
+        "wordBreak": "",
+        "wordSpacing": "",
+        "wordWrap": "",
+        "writingMode": "",
+        "x": "",
+        "y": "",
+        "zIndex": "",
+        "zoom": ""
+    }
+})
+Object.defineProperty(HTMLDivElement.prototype, "getElementsByTagName", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getElementsByTagName(args) {
+        console.log("document.createElement('div').getElementsByTagName('" + args + "')")
+        if (args === "i") {
+            return i
+        }
+    }
+})
+Object.defineProperty(HTMLDivElement.prototype, "setAttribute", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function setAttribute(args) {
+        console.log("document.createElement('div').setAttribute('" + args + "')")
+    }
+})
+
+div = new HTMLDivElement()
+div = watch(div, "document.createElement('div')")
+obj_toString(div, "HTMLDivElement")
+
+HTMLHeadElement = function () {
+};
+secureNative(HTMLHeadElement, "HTMLHeadElement")
+Object.defineProperty(HTMLHeadElement.prototype, "removeChild", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function removeChild(args) {
+        console.log("document.head.removeChild('" + args + "')")
+    }
+})
+head = new HTMLHeadElement
+head = watch(head, "document.head")
+obj_toString(head, "HTMLHeadElement")
+
+HTMLScriptElement = function () {
+};
+secureNative(HTMLScriptElement, "HTMLScriptElement")
+Object.assign(HTMLScriptElement.prototype, {
+    parentElement: head
+})
+Object.defineProperty(HTMLScriptElement.prototype, "getAttribute", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getAttribute(args) {
+        console.log("document.getElementsByTagName('script')[0].getAttribute('" + args + "')")
+        if (args === "r") {
+            return "m"
+        }
+    }
+})
+script_0 = new HTMLScriptElement()
+script_0 = watch(script_0, "document.getElementsByTagName('script')[0]")
+obj_toString(script_0, "HTMLScriptElement")
+
+HTMLScriptElement = function () {
+};
+secureNative(HTMLScriptElement, "HTMLScriptElement")
+Object.assign(HTMLScriptElement.prototype, {
+    parentElement: head
+})
+Object.defineProperty(HTMLScriptElement.prototype, "getAttribute", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getAttribute(args) {
+        console.log("document.getElementsByTagName('script')[1].getAttribute('" + args + "')")
+        if (args === "r") {
+            return "m"
+        }
+    }
+})
+script_1 = new HTMLScriptElement()
+script_1 = watch(script_1, "document.getElementsByTagName('script')[1]")
+obj_toString(script_1, "HTMLScriptElement")
+
+HTMLCollection = function () {
+};
+secureNative(HTMLCollection, "HTMLCollection")
+Object.assign(HTMLCollection.prototype, {
+    0: script_0,
+    1: script_1,
+    length: 2
+})
+script = new HTMLCollection()
+script = watch(script, "document.getElementsByTagName('script')")
+obj_toString(script, "HTMLCollection")
+
+HTMLMetaElement = function () {
+};
+secureNative(HTMLMetaElement, "HTMLMetaElement")
+meta_0 = new HTMLMetaElement()
+meta_0 = watch(meta_0, "document.getElementsByTagName('meta')[0]")
+obj_toString(meta_0, "HTMLMetaElement")
+
+HTMLMetaElement = function () {
+};
+secureNative(HTMLMetaElement, "HTMLMetaElement")
+Object.assign(HTMLMetaElement.prototype, {
+    parentNode: head,
+    content: "z_kDIyPOyyOhpLF0VlYXPI12CGQkCSAsLODw_gSOXmLwMsQE6vge2SeHnezwbDJAVlxgiNMyNwTOc_oQEAyKkwvZM6btDusuf9D7fx.yjokZ4mUNPlxU0_5AthKxhqyHr6GaF09QCWXSNSa7qLufa42oHQBvK2rpSGOMjVOJK5nGfOpcGb7Ym2_RuwKcWOOouYVTSm112d7.pVKQ1vy4VPsNK_goyLyhnSMamcWVXMa",
+})
+Object.defineProperty(HTMLMetaElement.prototype, "getAttribute", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getAttribute(args) {
+        console.log("document.getElementsByTagName('meta')[1].getAttribute('" + args + "')")
+        if (args === "r") {
+            return "m"
+        }
+    }
+})
+meta_1 = new HTMLMetaElement()
+meta_1 = watch(meta_1, "document.getElementsByTagName('meta')[1]")
+obj_toString(meta_1, "HTMLScriptElement")
+
+HTMLCollection = function () {
+};
+secureNative(HTMLCollection, "HTMLCollection")
+Object.assign(HTMLCollection.prototype, {
+    0: meta_0,
+    1: meta_1,
+    length: 2
+})
+meta = new HTMLCollection()
+meta = watch(meta, "document.getElementsByTagName('meta')")
+obj_toString(meta, "HTMLCollection")
+
+HTMLCollection = function () {
+};
+secureNative(HTMLCollection, "HTMLCollection")
+HTMLCollection.prototype.length = 0
+base = new HTMLCollection()
+base = watch(base, "document.getElementsByTagName('base')")
+obj_toString(base, "HTMLCollection")
+
+HTMLAnchorElement = function () {
+};
+secureNative(HTMLAnchorElement, "HTMLAnchorElement")
+Object.assign(HTMLAnchorElement.prototype, {
+    protocol: ':',
+    port: '',
+    pathname: '',
+    search: '',
+    hash: '',
+})
+a = new HTMLAnchorElement()
+a = watch(a, "document.createElement('a')")
+obj_toString(a, "HTMLAnchorElement")
+
+HTMLFormElement = function () {
+};
+secureNative(HTMLFormElement, "HTMLFormElement")
+Object.assign(HTMLFormElement.prototype, {
+    action: 'https://www.ouyeel.com/steel/search?pageIndex=0&pageSize=50&channel=RJ'
+})
+form = new HTMLFormElement()
+form = watch(form, "document.createElement('form')")
+obj_toString(form, "HTMLFormElement")
+
+
+HTMLInputElement = function () {
+};
+secureNative(HTMLInputElement, "HTMLFormElement")
+input = new HTMLInputElement()
+input = watch(input, "document.createElement('input')")
+obj_toString(input, "HTMLInputElement")
+
+HTMLHtmlElement = function () {
+};
+secureNative(HTMLHtmlElement, "HTMLHtmlElement")
+Object.assign(HTMLHtmlElement.prototype, {
+    style: {
+        "accentColor": "",
+        "additiveSymbols": "",
+        "alignContent": "",
+        "alignItems": "",
+        "alignSelf": "",
+        "alignmentBaseline": "",
+        "all": "",
+        "anchorName": "",
+        "anchorScope": "",
+        "animation": "",
+        "animationComposition": "",
+        "animationDelay": "",
+        "animationDirection": "",
+        "animationDuration": "",
+        "animationFillMode": "",
+        "animationIterationCount": "",
+        "animationName": "",
+        "animationPlayState": "",
+        "animationRange": "",
+        "animationRangeEnd": "",
+        "animationRangeStart": "",
+        "animationTimeline": "",
+        "animationTimingFunction": "",
+        "animationTrigger": "",
+        "appRegion": "",
+        "appearance": "",
+        "ascentOverride": "",
+        "aspectRatio": "",
+        "backdropFilter": "",
+        "backfaceVisibility": "",
+        "background": "",
+        "backgroundAttachment": "",
+        "backgroundBlendMode": "",
+        "backgroundClip": "",
+        "backgroundColor": "",
+        "backgroundImage": "",
+        "backgroundOrigin": "",
+        "backgroundPosition": "",
+        "backgroundPositionX": "",
+        "backgroundPositionY": "",
+        "backgroundRepeat": "",
+        "backgroundSize": "",
+        "basePalette": "",
+        "baselineShift": "",
+        "baselineSource": "",
+        "blockSize": "",
+        "border": "",
+        "borderBlock": "",
+        "borderBlockColor": "",
+        "borderBlockEnd": "",
+        "borderBlockEndColor": "",
+        "borderBlockEndStyle": "",
+        "borderBlockEndWidth": "",
+        "borderBlockStart": "",
+        "borderBlockStartColor": "",
+        "borderBlockStartStyle": "",
+        "borderBlockStartWidth": "",
+        "borderBlockStyle": "",
+        "borderBlockWidth": "",
+        "borderBottom": "",
+        "borderBottomColor": "",
+        "borderBottomLeftRadius": "",
+        "borderBottomRightRadius": "",
+        "borderBottomStyle": "",
+        "borderBottomWidth": "",
+        "borderCollapse": "",
+        "borderColor": "",
+        "borderEndEndRadius": "",
+        "borderEndStartRadius": "",
+        "borderImage": "",
+        "borderImageOutset": "",
+        "borderImageRepeat": "",
+        "borderImageSlice": "",
+        "borderImageSource": "",
+        "borderImageWidth": "",
+        "borderInline": "",
+        "borderInlineColor": "",
+        "borderInlineEnd": "",
+        "borderInlineEndColor": "",
+        "borderInlineEndStyle": "",
+        "borderInlineEndWidth": "",
+        "borderInlineStart": "",
+        "borderInlineStartColor": "",
+        "borderInlineStartStyle": "",
+        "borderInlineStartWidth": "",
+        "borderInlineStyle": "",
+        "borderInlineWidth": "",
+        "borderLeft": "",
+        "borderLeftColor": "",
+        "borderLeftStyle": "",
+        "borderLeftWidth": "",
+        "borderRadius": "",
+        "borderRight": "",
+        "borderRightColor": "",
+        "borderRightStyle": "",
+        "borderRightWidth": "",
+        "borderShape": "",
+        "borderSpacing": "",
+        "borderStartEndRadius": "",
+        "borderStartStartRadius": "",
+        "borderStyle": "",
+        "borderTop": "",
+        "borderTopColor": "",
+        "borderTopLeftRadius": "",
+        "borderTopRightRadius": "",
+        "borderTopStyle": "",
+        "borderTopWidth": "",
+        "borderWidth": "",
+        "bottom": "",
+        "boxDecorationBreak": "",
+        "boxShadow": "",
+        "boxSizing": "",
+        "breakAfter": "",
+        "breakBefore": "",
+        "breakInside": "",
+        "bufferedRendering": "",
+        "captionSide": "",
+        "caretAnimation": "",
+        "caretColor": "",
+        "caretShape": "",
+        "clear": "",
+        "clip": "",
+        "clipPath": "",
+        "clipRule": "",
+        "color": "",
+        "colorInterpolation": "",
+        "colorInterpolationFilters": "",
+        "colorRendering": "",
+        "colorScheme": "",
+        "columnCount": "",
+        "columnFill": "",
+        "columnGap": "",
+        "columnHeight": "",
+        "columnRule": "",
+        "columnRuleColor": "",
+        "columnRuleStyle": "",
+        "columnRuleWidth": "",
+        "columnSpan": "",
+        "columnWidth": "",
+        "columnWrap": "",
+        "columns": "",
+        "contain": "",
+        "containIntrinsicBlockSize": "",
+        "containIntrinsicHeight": "",
+        "containIntrinsicInlineSize": "",
+        "containIntrinsicSize": "",
+        "containIntrinsicWidth": "",
+        "container": "",
+        "containerName": "",
+        "containerType": "",
+        "content": "",
+        "contentVisibility": "",
+        "cornerBlockEndShape": "",
+        "cornerBlockStartShape": "",
+        "cornerBottomLeftShape": "",
+        "cornerBottomRightShape": "",
+        "cornerBottomShape": "",
+        "cornerEndEndShape": "",
+        "cornerEndStartShape": "",
+        "cornerInlineEndShape": "",
+        "cornerInlineStartShape": "",
+        "cornerLeftShape": "",
+        "cornerRightShape": "",
+        "cornerShape": "",
+        "cornerStartEndShape": "",
+        "cornerStartStartShape": "",
+        "cornerTopLeftShape": "",
+        "cornerTopRightShape": "",
+        "cornerTopShape": "",
+        "counterIncrement": "",
+        "counterReset": "",
+        "counterSet": "",
+        "cursor": "",
+        "cx": "",
+        "cy": "",
+        "d": "",
+        "descentOverride": "",
+        "direction": "",
+        "display": "",
+        "dominantBaseline": "",
+        "dynamicRangeLimit": "",
+        "emptyCells": "",
+        "fallback": "",
+        "fieldSizing": "",
+        "fill": "",
+        "fillOpacity": "",
+        "fillRule": "",
+        "filter": "",
+        "flex": "",
+        "flexBasis": "",
+        "flexDirection": "",
+        "flexFlow": "",
+        "flexGrow": "",
+        "flexShrink": "",
+        "flexWrap": "",
+        "float": "",
+        "floodColor": "",
+        "floodOpacity": "",
+        "font": "",
+        "fontDisplay": "",
+        "fontFamily": "",
+        "fontFeatureSettings": "",
+        "fontKerning": "",
+        "fontLanguageOverride": "",
+        "fontOpticalSizing": "",
+        "fontPalette": "",
+        "fontSize": "",
+        "fontSizeAdjust": "",
+        "fontStretch": "",
+        "fontStyle": "",
+        "fontSynthesis": "",
+        "fontSynthesisSmallCaps": "",
+        "fontSynthesisStyle": "",
+        "fontSynthesisWeight": "",
+        "fontVariant": "",
+        "fontVariantAlternates": "",
+        "fontVariantCaps": "",
+        "fontVariantEastAsian": "",
+        "fontVariantEmoji": "",
+        "fontVariantLigatures": "",
+        "fontVariantNumeric": "",
+        "fontVariantPosition": "",
+        "fontVariationSettings": "",
+        "fontWeight": "",
+        "forcedColorAdjust": "",
+        "gap": "",
+        "grid": "",
+        "gridArea": "",
+        "gridAutoColumns": "",
+        "gridAutoFlow": "",
+        "gridAutoRows": "",
+        "gridColumn": "",
+        "gridColumnEnd": "",
+        "gridColumnGap": "",
+        "gridColumnStart": "",
+        "gridGap": "",
+        "gridRow": "",
+        "gridRowEnd": "",
+        "gridRowGap": "",
+        "gridRowStart": "",
+        "gridTemplate": "",
+        "gridTemplateAreas": "",
+        "gridTemplateColumns": "",
+        "gridTemplateRows": "",
+        "height": "",
+        "hyphenateCharacter": "",
+        "hyphenateLimitChars": "",
+        "hyphens": "",
+        "imageOrientation": "",
+        "imageRendering": "",
+        "inherits": "",
+        "initialLetter": "",
+        "initialValue": "",
+        "inlineSize": "",
+        "inset": "",
+        "insetBlock": "",
+        "insetBlockEnd": "",
+        "insetBlockStart": "",
+        "insetInline": "",
+        "insetInlineEnd": "",
+        "insetInlineStart": "",
+        "interactivity": "",
+        "interestDelay": "",
+        "interestDelayEnd": "",
+        "interestDelayStart": "",
+        "interpolateSize": "",
+        "isolation": "",
+        "justifyContent": "",
+        "justifyItems": "",
+        "justifySelf": "",
+        "left": "",
+        "letterSpacing": "",
+        "lightingColor": "",
+        "lineBreak": "",
+        "lineGapOverride": "",
+        "lineHeight": "",
+        "listStyle": "",
+        "listStyleImage": "",
+        "listStylePosition": "",
+        "listStyleType": "",
+        "margin": "",
+        "marginBlock": "",
+        "marginBlockEnd": "",
+        "marginBlockStart": "",
+        "marginBottom": "",
+        "marginInline": "",
+        "marginInlineEnd": "",
+        "marginInlineStart": "",
+        "marginLeft": "",
+        "marginRight": "",
+        "marginTop": "",
+        "marker": "",
+        "markerEnd": "",
+        "markerMid": "",
+        "markerStart": "",
+        "mask": "",
+        "maskClip": "",
+        "maskComposite": "",
+        "maskImage": "",
+        "maskMode": "",
+        "maskOrigin": "",
+        "maskPosition": "",
+        "maskRepeat": "",
+        "maskSize": "",
+        "maskType": "",
+        "mathDepth": "",
+        "mathShift": "",
+        "mathStyle": "",
+        "maxBlockSize": "",
+        "maxHeight": "",
+        "maxInlineSize": "",
+        "maxWidth": "",
+        "minBlockSize": "",
+        "minHeight": "",
+        "minInlineSize": "",
+        "minWidth": "",
+        "mixBlendMode": "",
+        "navigation": "",
+        "negative": "",
+        "objectFit": "",
+        "objectPosition": "",
+        "objectViewBox": "",
+        "offset": "",
+        "offsetAnchor": "",
+        "offsetDistance": "",
+        "offsetPath": "",
+        "offsetPosition": "",
+        "offsetRotate": "",
+        "opacity": "",
+        "order": "",
+        "orphans": "",
+        "outline": "",
+        "outlineColor": "",
+        "outlineOffset": "",
+        "outlineStyle": "",
+        "outlineWidth": "",
+        "overflow": "",
+        "overflowAnchor": "",
+        "overflowBlock": "",
+        "overflowClipMargin": "",
+        "overflowInline": "",
+        "overflowWrap": "",
+        "overflowX": "",
+        "overflowY": "",
+        "overlay": "",
+        "overrideColors": "",
+        "overscrollBehavior": "",
+        "overscrollBehaviorBlock": "",
+        "overscrollBehaviorInline": "",
+        "overscrollBehaviorX": "",
+        "overscrollBehaviorY": "",
+        "pad": "",
+        "padding": "",
+        "paddingBlock": "",
+        "paddingBlockEnd": "",
+        "paddingBlockStart": "",
+        "paddingBottom": "",
+        "paddingInline": "",
+        "paddingInlineEnd": "",
+        "paddingInlineStart": "",
+        "paddingLeft": "",
+        "paddingRight": "",
+        "paddingTop": "",
+        "page": "",
+        "pageBreakAfter": "",
+        "pageBreakBefore": "",
+        "pageBreakInside": "",
+        "pageOrientation": "",
+        "paintOrder": "",
+        "perspective": "",
+        "perspectiveOrigin": "",
+        "placeContent": "",
+        "placeItems": "",
+        "placeSelf": "",
+        "pointerEvents": "",
+        "position": "",
+        "positionAnchor": "",
+        "positionArea": "",
+        "positionTry": "",
+        "positionTryFallbacks": "",
+        "positionTryOrder": "",
+        "positionVisibility": "",
+        "prefix": "",
+        "printColorAdjust": "",
+        "quotes": "",
+        "r": "",
+        "range": "",
+        "readingFlow": "",
+        "readingOrder": "",
+        "resize": "",
+        "result": "",
+        "right": "",
+        "rotate": "",
+        "rowGap": "",
+        "rubyAlign": "",
+        "rubyPosition": "",
+        "rx": "",
+        "ry": "",
+        "scale": "",
+        "scrollBehavior": "",
+        "scrollInitialTarget": "",
+        "scrollMargin": "",
+        "scrollMarginBlock": "",
+        "scrollMarginBlockEnd": "",
+        "scrollMarginBlockStart": "",
+        "scrollMarginBottom": "",
+        "scrollMarginInline": "",
+        "scrollMarginInlineEnd": "",
+        "scrollMarginInlineStart": "",
+        "scrollMarginLeft": "",
+        "scrollMarginRight": "",
+        "scrollMarginTop": "",
+        "scrollMarkerGroup": "",
+        "scrollPadding": "",
+        "scrollPaddingBlock": "",
+        "scrollPaddingBlockEnd": "",
+        "scrollPaddingBlockStart": "",
+        "scrollPaddingBottom": "",
+        "scrollPaddingInline": "",
+        "scrollPaddingInlineEnd": "",
+        "scrollPaddingInlineStart": "",
+        "scrollPaddingLeft": "",
+        "scrollPaddingRight": "",
+        "scrollPaddingTop": "",
+        "scrollSnapAlign": "",
+        "scrollSnapStop": "",
+        "scrollSnapType": "",
+        "scrollTargetGroup": "",
+        "scrollTimeline": "",
+        "scrollTimelineAxis": "",
+        "scrollTimelineName": "",
+        "scrollbarColor": "",
+        "scrollbarGutter": "",
+        "scrollbarWidth": "",
+        "shapeImageThreshold": "",
+        "shapeMargin": "",
+        "shapeOutside": "",
+        "shapeRendering": "",
+        "size": "",
+        "sizeAdjust": "",
+        "speak": "",
+        "speakAs": "",
+        "src": "",
+        "stopColor": "",
+        "stopOpacity": "",
+        "stroke": "",
+        "strokeDasharray": "",
+        "strokeDashoffset": "",
+        "strokeLinecap": "",
+        "strokeLinejoin": "",
+        "strokeMiterlimit": "",
+        "strokeOpacity": "",
+        "strokeWidth": "",
+        "suffix": "",
+        "symbols": "",
+        "syntax": "",
+        "system": "",
+        "tabSize": "",
+        "tableLayout": "",
+        "textAlign": "",
+        "textAlignLast": "",
+        "textAnchor": "",
+        "textAutospace": "",
+        "textBox": "",
+        "textBoxEdge": "",
+        "textBoxTrim": "",
+        "textCombineUpright": "",
+        "textDecoration": "",
+        "textDecorationColor": "",
+        "textDecorationLine": "",
+        "textDecorationSkipInk": "",
+        "textDecorationStyle": "",
+        "textDecorationThickness": "",
+        "textEmphasis": "",
+        "textEmphasisColor": "",
+        "textEmphasisPosition": "",
+        "textEmphasisStyle": "",
+        "textIndent": "",
+        "textJustify": "",
+        "textOrientation": "",
+        "textOverflow": "",
+        "textRendering": "",
+        "textShadow": "",
+        "textSizeAdjust": "",
+        "textSpacingTrim": "",
+        "textTransform": "",
+        "textUnderlineOffset": "",
+        "textUnderlinePosition": "",
+        "textWrap": "",
+        "textWrapMode": "",
+        "textWrapStyle": "",
+        "timelineScope": "",
+        "timelineTrigger": "",
+        "timelineTriggerActivationRange": "",
+        "timelineTriggerActivationRangeEnd": "",
+        "timelineTriggerActivationRangeStart": "",
+        "timelineTriggerActiveRange": "",
+        "timelineTriggerActiveRangeEnd": "",
+        "timelineTriggerActiveRangeStart": "",
+        "timelineTriggerName": "",
+        "timelineTriggerSource": "",
+        "top": "",
+        "touchAction": "",
+        "transform": "",
+        "transformBox": "",
+        "transformOrigin": "",
+        "transformStyle": "",
+        "transition": "",
+        "transitionBehavior": "",
+        "transitionDelay": "",
+        "transitionDuration": "",
+        "transitionProperty": "",
+        "transitionTimingFunction": "",
+        "translate": "",
+        "triggerScope": "",
+        "types": "",
+        "unicodeBidi": "",
+        "unicodeRange": "",
+        "userSelect": "",
+        "vectorEffect": "",
+        "verticalAlign": "",
+        "viewTimeline": "",
+        "viewTimelineAxis": "",
+        "viewTimelineInset": "",
+        "viewTimelineName": "",
+        "viewTransitionClass": "",
+        "viewTransitionGroup": "",
+        "viewTransitionName": "",
+        "viewTransitionScope": "",
+        "visibility": "",
+        "webkitAlignContent": "",
+        "webkitAlignItems": "",
+        "webkitAlignSelf": "",
+        "webkitAnimation": "",
+        "webkitAnimationDelay": "",
+        "webkitAnimationDirection": "",
+        "webkitAnimationDuration": "",
+        "webkitAnimationFillMode": "",
+        "webkitAnimationIterationCount": "",
+        "webkitAnimationName": "",
+        "webkitAnimationPlayState": "",
+        "webkitAnimationTimingFunction": "",
+        "webkitAppRegion": "",
+        "webkitAppearance": "",
+        "webkitBackfaceVisibility": "",
+        "webkitBackgroundClip": "",
+        "webkitBackgroundOrigin": "",
+        "webkitBackgroundSize": "",
+        "webkitBorderAfter": "",
+        "webkitBorderAfterColor": "",
+        "webkitBorderAfterStyle": "",
+        "webkitBorderAfterWidth": "",
+        "webkitBorderBefore": "",
+        "webkitBorderBeforeColor": "",
+        "webkitBorderBeforeStyle": "",
+        "webkitBorderBeforeWidth": "",
+        "webkitBorderBottomLeftRadius": "",
+        "webkitBorderBottomRightRadius": "",
+        "webkitBorderEnd": "",
+        "webkitBorderEndColor": "",
+        "webkitBorderEndStyle": "",
+        "webkitBorderEndWidth": "",
+        "webkitBorderHorizontalSpacing": "",
+        "webkitBorderImage": "",
+        "webkitBorderRadius": "",
+        "webkitBorderStart": "",
+        "webkitBorderStartColor": "",
+        "webkitBorderStartStyle": "",
+        "webkitBorderStartWidth": "",
+        "webkitBorderTopLeftRadius": "",
+        "webkitBorderTopRightRadius": "",
+        "webkitBorderVerticalSpacing": "",
+        "webkitBoxAlign": "",
+        "webkitBoxDecorationBreak": "",
+        "webkitBoxDirection": "",
+        "webkitBoxFlex": "",
+        "webkitBoxOrdinalGroup": "",
+        "webkitBoxOrient": "",
+        "webkitBoxPack": "",
+        "webkitBoxReflect": "",
+        "webkitBoxShadow": "",
+        "webkitBoxSizing": "",
+        "webkitClipPath": "",
+        "webkitColumnBreakAfter": "",
+        "webkitColumnBreakBefore": "",
+        "webkitColumnBreakInside": "",
+        "webkitColumnCount": "",
+        "webkitColumnGap": "",
+        "webkitColumnRule": "",
+        "webkitColumnRuleColor": "",
+        "webkitColumnRuleStyle": "",
+        "webkitColumnRuleWidth": "",
+        "webkitColumnSpan": "",
+        "webkitColumnWidth": "",
+        "webkitColumns": "",
+        "webkitFilter": "",
+        "webkitFlex": "",
+        "webkitFlexBasis": "",
+        "webkitFlexDirection": "",
+        "webkitFlexFlow": "",
+        "webkitFlexGrow": "",
+        "webkitFlexShrink": "",
+        "webkitFlexWrap": "",
+        "webkitFontFeatureSettings": "",
+        "webkitFontSmoothing": "",
+        "webkitHyphenateCharacter": "",
+        "webkitJustifyContent": "",
+        "webkitLineBreak": "",
+        "webkitLineClamp": "",
+        "webkitLocale": "",
+        "webkitLogicalHeight": "",
+        "webkitLogicalWidth": "",
+        "webkitMarginAfter": "",
+        "webkitMarginBefore": "",
+        "webkitMarginEnd": "",
+        "webkitMarginStart": "",
+        "webkitMask": "",
+        "webkitMaskBoxImage": "",
+        "webkitMaskBoxImageOutset": "",
+        "webkitMaskBoxImageRepeat": "",
+        "webkitMaskBoxImageSlice": "",
+        "webkitMaskBoxImageSource": "",
+        "webkitMaskBoxImageWidth": "",
+        "webkitMaskClip": "",
+        "webkitMaskComposite": "",
+        "webkitMaskImage": "",
+        "webkitMaskOrigin": "",
+        "webkitMaskPosition": "",
+        "webkitMaskPositionX": "",
+        "webkitMaskPositionY": "",
+        "webkitMaskRepeat": "",
+        "webkitMaskSize": "",
+        "webkitMaxLogicalHeight": "",
+        "webkitMaxLogicalWidth": "",
+        "webkitMinLogicalHeight": "",
+        "webkitMinLogicalWidth": "",
+        "webkitOpacity": "",
+        "webkitOrder": "",
+        "webkitPaddingAfter": "",
+        "webkitPaddingBefore": "",
+        "webkitPaddingEnd": "",
+        "webkitPaddingStart": "",
+        "webkitPerspective": "",
+        "webkitPerspectiveOrigin": "",
+        "webkitPerspectiveOriginX": "",
+        "webkitPerspectiveOriginY": "",
+        "webkitPrintColorAdjust": "",
+        "webkitRtlOrdering": "",
+        "webkitRubyPosition": "",
+        "webkitShapeImageThreshold": "",
+        "webkitShapeMargin": "",
+        "webkitShapeOutside": "",
+        "webkitTapHighlightColor": "",
+        "webkitTextCombine": "",
+        "webkitTextDecorationsInEffect": "",
+        "webkitTextEmphasis": "",
+        "webkitTextEmphasisColor": "",
+        "webkitTextEmphasisPosition": "",
+        "webkitTextEmphasisStyle": "",
+        "webkitTextFillColor": "",
+        "webkitTextOrientation": "",
+        "webkitTextSecurity": "",
+        "webkitTextSizeAdjust": "",
+        "webkitTextStroke": "",
+        "webkitTextStrokeColor": "",
+        "webkitTextStrokeWidth": "",
+        "webkitTransform": "",
+        "webkitTransformOrigin": "",
+        "webkitTransformOriginX": "",
+        "webkitTransformOriginY": "",
+        "webkitTransformOriginZ": "",
+        "webkitTransformStyle": "",
+        "webkitTransition": "",
+        "webkitTransitionDelay": "",
+        "webkitTransitionDuration": "",
+        "webkitTransitionProperty": "",
+        "webkitTransitionTimingFunction": "",
+        "webkitUserDrag": "",
+        "webkitUserModify": "",
+        "webkitUserSelect": "",
+        "webkitWritingMode": "",
+        "whiteSpace": "",
+        "whiteSpaceCollapse": "",
+        "widows": "",
+        "width": "",
+        "willChange": "",
+        "wordBreak": "",
+        "wordSpacing": "",
+        "wordWrap": "",
+        "writingMode": "",
+        "x": "",
+        "y": "",
+        "zIndex": "",
+        "zoom": ""
+    },
+})
+Object.defineProperty(HTMLHtmlElement.prototype, "getAttribute", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getAttribute(args) {
+        console.log("document.documentElement.getAttribute('" + args + "')")
+        if (args === "driver" || args === "webdriver" || args === "selenium") {
+            return null
+        }
+    }
+})
+documentElement = new HTMLHtmlElement()
+documentElement = watch(documentElement, "document.documentElement")
+obj_toString(documentElement, "HTMLHtmlElement")
+
+XPathExpression = function () {
+};
+secureNative(XPathExpression, "XPathExpression")
+html = new XPathExpression()
+html = watch(html, "document.createExpression('//html')")
+obj_toString(html, "XPathExpression")
+
+HTMLAllCollection = function () {
+};
+secureNative(HTMLAllCollection, "HTMLAllCollection")
+all = new HTMLAllCollection()
+all = watch(all, "document.all")
+obj_toString(all, "HTMLAllCollection")
+
+// 原型
+Document = function () {
+};
+secureNative(Document, "Document")
+HTMLDocument = function () {
+};
+secureNative(HTMLDocument, "HTMLDocument")
+Object.setPrototypeOf(HTMLDocument.prototype, Document.prototype)
+
+// 属性
+Object.assign(HTMLDocument.prototype, {
+    visibilityState: "visible",
+    documentElement: documentElement,
+    body: null,
+    head: head,
+    all: all,
+})
+
+// 方法
+Object.defineProperty(HTMLDocument.prototype, "createElement", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function createElement(args) {
+        console.log("document.createElement('" + args + "')")
+        if (args === "div") {
+            return div
+        }
+        if (args === "a") {
+            return a
+        }
+        if (args === "form") {
+            return form
+        }
+        if (args === "input") {
+            return input
+        }
+    }
+})
+Object.defineProperty(HTMLDocument.prototype, "removeChild", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function removeChild(args) {
+        console.log("document.removeChild('" + args + "')")
+    }
+})
+Object.defineProperty(HTMLDocument.prototype, "appendChild", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function appendChild(args) {
+        console.log("document.appendChild('" + args + "')")
+    }
+})
+Object.defineProperty(HTMLDocument.prototype, "addEventListener", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function addEventListener(args) {
+        console.log("document.addEventListener('" + args + "')")
+    }
+})
+Object.defineProperty(HTMLDocument.prototype, "createExpression", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function createExpression(args) {
+        console.log("document.createExpression('" + args + "')")
+        if (args === "//html") {
+            return html
+        }
+    }
+})
+Object.defineProperty(HTMLDocument.prototype, "getElementById", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getElementById(args) {
+        console.log("document.getElementById('" + args + "')")
+        if (args === "root-hammerhead-shadow-ui") {
+            return null
+        }
+        if (args === "a") {
+            return null
+        }
+    }
+})
+Object.defineProperty(HTMLDocument.prototype, "getElementsByTagName", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getElementsByTagName(args) {
+        console.log("document.getElementsByTagName('" + args + "')")
+        if (args === "script") {
+            return script
+        }
+        if (args === "meta") {
+            return meta
+        }
+        if (args === "base") {
+            return base
+        }
+    }
+})
+
+document = new HTMLDocument()
+document = watch(document, "document")
+obj_toString(document, "HTMLDocument")
+
+Location = function () {
+};
+secureNative(Location, "Location")
+Object.assign(Location.prototype, {
+    "ancestorOrigins": {},
+    "href": "https://www.ouyeel.com/steel/search?pageIndex=0&pageSize=50&channel=RJ",
+    "origin": "https://www.ouyeel.com",
+    "protocol": "https:",
+    "host": "www.ouyeel.com",
+    "hostname": "www.ouyeel.com",
+    "port": "",
+    "pathname": "/steel/search",
+    "search": "?pageIndex=0&pageSize=50&channel=RJ",
+    "hash": ""
+})
+location = new Location()
+location = watch(location, "location")
+obj_toString(location, "Location")
+
+DeprecatedStorageQuota = function () {
+};
+secureNative(DeprecatedStorageQuota, "DeprecatedStorageQuota")
+webkitPersistentStorage = new DeprecatedStorageQuota()
+webkitPersistentStorage = watch(webkitPersistentStorage, "navigator.webkitPersistentStorage")
+obj_toString(webkitPersistentStorage, "DeprecatedStorageQuota")
+
+NetworkInformation = function () {
+};
+Object.assign(NetworkInformation.prototype, {
+    type: undefined
+})
+secureNative(NetworkInformation, "NetworkInformation")
+connection = new NetworkInformation()
+connection = watch(connection, "navigator.connection")
+obj_toString(connection, "NetworkInformation")
+
+
+Navigator = function () {
+};
+secureNative(Navigator, "Navigator")
+Object.assign(Navigator.prototype, {
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36',
+    standalone: undefined,
+    mozConnection: undefined,
+    battery: undefined,
+    webkitConnection: undefined,
+    webdriver: false,
+    webkitPersistentStorage: webkitPersistentStorage,
+    languages: ['zh-CN'],
+    connection: connection,
+    maxTouchPoints: 0,
+    platform: 'MacIntel',
+    mimeTypes: {
+        "0": {},
+        "1": {}
+    },
+    appVersion: '5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36',
+})
+Object.defineProperty(Navigator.prototype, "getBattery", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getBattery(args) {
+        console.log("navigator.getBattery('" + args + "')")
+        if (args === "undefined") {
+            return {}
+        }
+    }
+})
+navigator = new Navigator()
+navigator.__proto__ = Navigator.prototype
+navigator = watch(navigator, "navigator")
+obj_toString(navigator, "Navigator")
+
+Storage = function () {
+};
+secureNative(Storage, "Storage")
+Object.defineProperty(Storage.prototype, "setItem", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function setItem(args) {
+        console.log("localStorage.setItem('" + args + "')")
+    }
+})
+Object.assign(Storage.prototype, {
+    "_$rc": "P4Do7eOyPWZaMBtPbCsnmBA3ey6E27xw_cIo71c26T7b3mkVFhw2UO.AktJTyDE9vXT6AguFWQE4mqsD9CKJcOpuIvihelyqKibv0mUdw8nGDLbixE_ekQX0NgnNzdQhQI_1XYAyS3YY3_Bz_vlXn_v4nl3aIENrEgRD6O9t_xJWqdnqziBuUEXyIPP2R3_FFEc1YQtVJiL.dDD3DdckAIZ11KNxHHaSttAPi3I7tWw74hzzLGD0DQrS4vbAbH9ewpLnP3_NMbcvvFML0MxcFDvdMt9hcffeqMea5LdW6Ib8Iqp4B.z1zhfgbPReSxJEGCnuSgOdeaBOKdPL4Kd0riyLKi5oMRAJPqgvZwCtox.kO1crX6DYTmnnHfmyOk5eQiY1HENyZwul6ZioGQ1GQ.SQWGJXEtnxMxhKAVgDNU95FO4eoHhUlAUQ1mD1p1747cH55B4Z5tfvTdB6ElnBS7GeMNPSiFWHTtPXZoIQ8sc4iqXkOsMMdof0QUz9OyG5xKbyo7Wq1lAYy0XAp21rGjHnI999OcHMI8HOoWUYp151BTVeZGlgKdwwD2zYu5EGOc4k465Sek0vvGKwlcM2rYoyUQOHA0fhxi78.yyyjAmzWxSNMBThTg412vjtoT.UCRPrMdtgV7_IRpxEWiEOfNNyrsaCM9iVz0WZgnfRLtycDqgdfjjkRNyV9pojflNABZmRNrDWdbzFPShkCPv6FkP0kBEKPLpSH3lQQYuyKHPmH28L.3aD0Eo3HbA",
+    "__ETAG__CNA__ID__": "20260506_bd5c8daeb6594861b54de8373aa2a397",
+    "ADD_CART": "1",
+    "__#classType": "localStorage",
+    "SHOW_DRAGGER_TOOLTIP": "true",
+    "imprint": "eyJpbnN0YWxsX2NhbXBhaWduIjoidW5rbm93biIsImluc3RhbGxfY2hhbm5lbCI6InVua25vd24iLCJpbnN0YWxsX3JlZmVyZXJfZG9tYWluIjoid3d3Lm91eWVlbC5jb20iLCJpbnN0YWxsX2RhdGV0aW1lIjoiMjAyNi0wNS0wNiAxNzoyODoyNCJ9",
+    "FLOAT_BUTTON_MENUS_POSITION_NEW": "{\"left\":0,\"top\":0,\"cached\":true}",
+    "$_YWTU": "TNcOjw_Z5yihH.wp6xFPaXlC5a5HqxtJPVSNtRcCQVZ",
+    "package": "{}",
+    "SHOW_FLOAT_MENUS": "true",
+    "$_YVTX": "Wq"
+})
+Object.defineProperty(Storage.prototype, "removeItem", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function removeItem(args) {
+        console.log("localStorage.removeItem('" + args + "')")
+    }
+})
+Object.defineProperty(Storage.prototype, "getItem", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getItem(args) {
+        console.log("localStorage.getItem('" + args + "')")
+        if (args === "_$rc") {
+            return '9KwOwNGk6Bc_DQEzd7i4YXyg6zOmi67emjtBPAAP6bx5BXFkEWLNQy9RiNXKL5AlXIrmZ5VcnYywDCHUVuGwcrXTSWJe88oV3wpgb8AI388kz3Rn2TG9HGlPbZKj3ms2bkR5o.BJusCaCtOJq_S3sWZKJbu5j47L7xzth50S3n4gueFazw6OQBJtrBksxDS98AUk3.e75i4Z6nr2Jjm1xJ5srd2dMAx3hLgyA7IREGNI5wy3gLkAQggd_9R_l5zhorvpo_lLaerRHYlcbSayai4ujWIoJrM3n84aDln_HpF8mWCZCExTgbEcOhQmHRsdzPLEgXjqKl5OjmZmSbx5sgV2PViIX4NSwzzvm06YrpLFDMeyulVK8tEGGc7kvTs5VEA7T3aOLDGDCNDQ5xJ0_dSI6gaP83KgOo4ynIH9DnvJJz.N3U_FKc1GlFD._qzLW4IhmUhLa0EPPCnQuXJiwoM5vZb.TyRi26LPeV2olLzmP9noh.r_XWctMdA2OYGFuZWJqixu._4Xa.7TnOg0CkZTplk73wy7wzDNbN.CiPSPH_veERs_W1AIJ3s6hEf.xRtREdGPnTqCI7dcbvsJxcmZhIU8x7klvsdhFJwS..SHWSEcAd9NrFu9QDYNlig4EKNd0PmV5QZHr7aguQgdUQtbtEGgyeNXgVl52d5.F.XAvzSG78x4J8bBfGrdDwgXOTeK3NWG92fqJ45jQKOBE08FHeytL1Vt5Bx7mfQ6a8cj2vuwwzaTCHDwWJQ'
+        }
+        if (args === '$_YWTU') {
+            return 'SCF6ohVhGNOeaUoIvidHp06PFk24tc1K5ypmF4DhHlG'
+        }
+        if (args === '$_YVTX') {
+            return "Wq"
+        }
+    }
+})
+localStorage = new Storage()
+localStorage = watch(localStorage, "localStorage")
+obj_toString(localStorage, "Storage")
+
+Storage = function () {
+};
+secureNative(Storage, "Storage")
+Object.assign(Storage.prototype, {
+    "$_YWTU": "TNcOjw_Z5yihH.wp6xFPaXlC5a5HqxtJPVSNtRcCQVZ",
+    "CLICK_REGIN_MENU": "{\"trigger\":\"0\",\"params\":{\"productType\":\"\"}}",
+    "CLICK_NAV_LIST_MENUN": "{}",
+    "$_YVTX": "Wq"
+})
+Object.defineProperty(Storage.prototype, "getItem", {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: function getItem(args) {
+        console.log("localStorage.getItem('" + args + "')")
+    }
+})
+sessionStorage = new Storage()
+sessionStorage = watch(sessionStorage, "localStorage")
+obj_toString(sessionStorage, "Storage")
+
+Screen = function () {
+};
+secureNative(Screen, "Screen")
+Object.assign(Screen.prototype, {
+    "availHeight": 983,
+    "availLeft": 0,
+    "availTop": 34,
+    "availWidth": 1710,
+    "colorDepth": 30,
+    "height": 1107,
+    "isExtended": false,
+    "onchange": null,
+    "orientation": {
+        "angle": 0,
+        "type": "landscape-primary",
+        "onchange": null
+    },
+    "pixelDepth": 30,
+    "width": 1710
+})
+screen = new Screen()
+screen = watch(screen, "screen")
+obj_toString(screen, "Screen")
+
+
+// 占位符2
+require("./ts")
+require("./ts_")
+
+function get_cookie() {
+    return document.cookie
+}
+
+// console.log(get_cookie())
+
+let h = new XMLHttpRequest;
+h.open("POST", "/search-ng/commoditySearch/queryCommodityResult", !0);
+
+console.log(res)
+
+
+
+
+
+
