@@ -3615,5 +3615,5 @@ function install(obj, option) {
   var code = js_code;
   eval(code);
 })();
-
+仅供学习参考，严谨非法用途
 
