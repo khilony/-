@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Title</title>
+  </head>
+  <body>
+    <script>
+      canvas = document.createElement("canvas");
+      canvas.width = 200;
+      canvas.height = 50;
+      gl = document.createElement("canvas").getContext("webgl");
+      buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([
+          -0.2, -0.9, 0, 0.4, -0.26, 0, 0, 0.8132645487785339, 0,
+        ]),
+        gl.STATIC_DRAW,
+      );
+      buffer.itemSize = 3;
+      buffer.numItems = 3;
+      program = gl.createProgram();
+      program.vertexPosAttrib = undefined;
+      program.vertexPosArray
+    </script>
+  </body>
+</html>

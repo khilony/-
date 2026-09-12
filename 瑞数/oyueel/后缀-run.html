@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>后缀.js 浏览器运行</title>
+</head>
+<body>
+  <h1>后缀.js 浏览器运行</h1>
+  <p>请打开浏览器开发者工具的控制台查看运行日志。</p>
+  <script>
+    window.require = function (path) {
+      if (path === './ts' || path === './ts_') return;
+      console.warn('Browser require shim: ignored', path);
+      return;
+    };
+  </script>
+  <script src="./ts.js"></script>
+  <script src="./ts_.js"></script>
+  <script src="./后缀.js"></script>
+</body>
+</html>
