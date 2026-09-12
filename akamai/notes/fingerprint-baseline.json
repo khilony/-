@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "baselineId": "redacted-baseline",
+  "caseId": "radisson-akamai",
+  "mode": "current Chrome via local CDP",
+  "source": "current Chrome public fingerprint sample",
+  "capturedAt": null,
+  "supplementedAt": null,
+  "page": {
+    "origin": "https://www.radissonhotels.com",
+    "pathname": "/zh-cn/booking/room-display"
+  },
+  "tool": {
+    "name": "Google Chrome",
+    "version": "redacted",
+    "profile": "redacted local browser profile",
+    "capture": "local browser evaluation (profile details redacted)"
+  },
+  "network": {
+    "timezone": "redacted",
+    "locale": "redacted"
+  },
+  "navigator": {
+    "userAgent": "<redacted user agent>",
+    "appVersion": "<redacted app version>",
+    "platform": "<redacted platform>",
+    "vendor": "<redacted browser vendor>",
+    "language": "redacted",
+    "languages": [],
+    "hardwareConcurrency": null,
+    "deviceMemory": null,
+    "maxTouchPoints": 0,
+    "webdriver": false,
+    "pdfViewerEnabled": true,
+    "cookieEnabled": true,
+    "plugins": []
+  },
+  "clientHints": {
+    "redacted": true
+  },
+  "screen": {
+    "width": null,
+    "height": null,
+    "availWidth": null,
+    "availHeight": null,
+    "availLeft": null,
+    "availTop": null,
+    "colorDepth": null,
+    "pixelDepth": null,
+    "orientation": null
+  },
+  "viewport": {
+    "innerWidth": null,
+    "innerHeight": null,
+    "outerWidth": null,
+    "outerHeight": null,
+    "devicePixelRatio": null,
+    "screenX": null,
+    "screenY": null,
+    "visualViewport": {
+      "redacted": true
+    }
+  },
+  "canvas": {
+    "probe": {
+      "width": 240,
+      "height": 60,
+      "dataUrlLength": null,
+      "sha256": "<redacted canvas fingerprint>",
+      "measureTextWidth": null
+    }
+  },
+  "webgl": {
+    "redacted": true
+  },
+  "audio": {
+    "redacted": true
+  },
+  "speechSynthesis": {
+    "redacted": true
+  },
+  "locked": true
+}

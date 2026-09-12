@@ -1,0 +1,9 @@
+[
+  "https://www.radissonhotels.com/akam/13/35cd92e5",
+  "https://statics.radissonhotels.com/main/js/critical.js?v=202608054311",
+  "https://statics.radissonhotels.com/main/js/components-template/main.js?v=202608054311",
+  "https://statics.radissonhotels.com/main/js/home.js?v=202608054311",
+  "https://statics.radissonhotels.com/integrations/integrations.umd.min.js?v=202608054311",
+  "/FiS4YrP7eAHHi/wj8F/soLTW-zOa0/QiO3S6bQbXpGzmfi/NVoDVEdKPA/fC1jF/A4EJWMB",
+  "/FiS4YrP7eAHHi/wj8F/soLTW-zOa0/VGO3S69puQ/dBoHVEdKPA/ZUthZ/AAsQH55?v=69bd5f28-d393-c12d-7ad6-30b5d2b917d4",
+];

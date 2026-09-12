@@ -1,0 +1,58 @@
+<html>
+  <script>
+    iframe = document.createElement("iframe");
+    style = iframe.style;
+    style.display = "none";
+    document.head.appendChild(iframe);
+    contentWindow = iframe.contentWindow;
+    iframe.src = "https://";
+    canvas = document.createElement("canvas");
+    webgl = canvas.getContext("webgl");
+    webinfo = webgl.getExtension("WEBGL_debug_renderer_info");
+    webinfo.UNMASKED_VENDOR_WEBGL;
+    webinfo.UNMASKED_RENDERER_WEBGL;
+    webgl.getParameter(37445);
+    webgl.getParameter(37446);
+    iframe.remove();
+
+    window.matchMedia("(pointer:coarse)");
+    window.matchMedia("(max-width: 767px)");
+    window.matchMedia("(orientation: portrait)");
+    offlineAudioContext = new OfflineAudioContext(1, 44100, 44100);
+    Oscillator = offlineAudioContext.createOscillator();
+    Oscillator.type = "triangle";
+    Oscillator.frequency.value = 10000;
+
+    DynamicsCompressor = offlineAudioContext.createDynamicsCompressor();
+    DynamicsCompressor.threshold.value = -50;
+    DynamicsCompressor.knee.value = 40;
+    DynamicsCompressor.ratio.value = 12;
+    DynamicsCompressor.attack.value = 0;
+    DynamicsCompressor.release.value = 0.25;
+
+    Oscillator.connect(DynamicsCompressor);
+    destination = offlineAudioContext.destination;
+    DynamicsCompressor.connect(destination);
+
+    Oscillator.start(0);
+    Rendering = offlineAudioContext.startRendering();
+    Rendering.then((res) => {
+      console.log(res);
+      console.log(res.getChannelData(0));
+    });
+    Analyser = offlineAudioContext.createAnalyser();
+    Analyser.fftSize = 2048;
+    AudioBufferSource = offlineAudioContext.createBufferSource();
+
+    AudioBufferSource.connect(Analyser);
+    AudioBufferSource.start();
+    Analyser.getFloatFrequencyData(new Float32Array(1024));
+    Analyser.getFloatTimeDomainData(new Float32Array(2048));
+    DynamicsCompressor.reduction;
+    audioContext = new AudioContext();
+    audioContext.decodeAudioData(new Uint8Array([0, 0, 0, 0]).buffer);
+    audioContext.close();
+
+    offscreenCanvas = new OffscreenCanvas(0, 0);
+  </script>
+</html>
